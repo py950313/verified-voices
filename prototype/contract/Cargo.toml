@@ -1,0 +1,27 @@
+# PROTOTYPE - throwaway risk spike. Not production code.
+[package]
+name = "spike"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.81"
+resolver = "2"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+cosmwasm-std = "=1.5.11"
+cosmwasm-schema = "=1.5.11"
+cw-storage-plus = "1.2"
+serde = { version = "1", default-features = false, features = ["derive"] }
+sha2 = { version = "0.10", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+incremental = false
+overflow-checks = true
+debug = false
+strip = true

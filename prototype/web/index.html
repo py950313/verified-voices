@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE - ME 風險驗證</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; background: #fafafa; color: #222; }
+  .banner { background: #fde68a; padding: 8px 12px; border-radius: 6px; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  button { padding: 6px 12px; margin: 4px 4px 4px 0; cursor: pointer; }
+  input { padding: 5px; width: 420px; }
+  pre { background: #111; color: #e5e5e5; padding: 10px; border-radius: 6px; overflow: auto; max-height: 360px; font-size: 12px; }
+  .ok { color: #15803d; font-weight: 600; } .bad { color: #b91c1c; font-weight: 600; }
+</style>
+</head>
+<body>
+<p class="banner">PROTOTYPE（用完即丟）：打通 ME Pass → 測試網 CosmWasm → 後端查 DID。請先在 ME Pass 擴充把網路切到 <b>Meta Earth Testnet</b>。</p>
+
+<section>
+  <h3>1. 連線錢包</h3>
+  <div>meWallet 是否注入：<span id="inj"></span></div>
+  <button onclick="connect()">connect</button>
+  <button onclick="getAccount()">getAccount</button>
+  <div>使用地址：<input id="addr" placeholder="me1..."></div>
+</section>
+
+<section>
+  <h3>2. 後端查 DID（主網＋測試網）與餘額</h3>
+  <button onclick="did()">查詢</button>
+</section>
+
+<section>
+  <h3>3. 部署合約（測試網）</h3>
+  <button onclick="storeCode()">3a. 上傳 wasm（ContractDeploy + wasmByteCode）</button>
+  <div>code_id：<input id="codeId" style="width:120px"></div>
+  <button onclick="instantiate()">3b. 實例化（ContractDeploy + codeId）</button>
+  <div>合約地址：<input id="contract"></div>
+</section>
+
+<section>
+  <h3>4. 執行合約</h3>
+  <div>附帶 funds（umec 整數）：<input id="amt" value="1" style="width:120px"></div>
+  <button onclick="ping()">4a. Ping（帶 funds）</button>
+  <button onclick="attest()">4b. Attest（後端簽章，合約 secp256k1_verify）</button>
+  <button onclick="state()">查合約狀態</button>
+</section>
+
+<section>
+  <h3>查交易</h3>
+  <div>tx hash：<input id="tx"></div>
+  <button onclick="tx()">查詢</button>
+</section>
+
+<h3>Log</h3>
+<pre id="log"></pre>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = (label, obj) => { $('log').textContent = `[${new Date().toLocaleTimeString()}] ${label}\n${typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2)}\n\n` + $('log').textContent; };
+const api = async (p) => (await fetch(p)).json();
+const W = () => { if (!window.meWallet) throw new Error('window.meWallet 不存在：擴充沒裝或沒注入'); return window.meWallet; };
+
+setTimeout(() => { $('inj').innerHTML = window.meWallet ? '<span class="ok">有</span>' : '<span class="bad">沒有</span>'; }, 800);
+
+async function connect() {
+  const r = await W().connect(JSON.stringify({ appName: 'BEACON spike' }));
+  log('connect', r);
+  const a = r?.addressList?.[0]; if (a) $('addr').value = typeof a === 'string' ? a : a.address;
+}
+async function getAccount() {
+  const r = await W().getAccount(JSON.stringify({ address: $('addr').value }));
+  log('getAccount', r);
+}
+async function did() { log('DID / balances', await api('/api/did?address=' + encodeURIComponent($('addr').value))); }
+
+async function txReq(params) {
+  const p = { initiatingAddress: $('addr').value, ...params };
+  log('requestTransaction →', { ...p, wasmByteCode: p.wasmByteCode ? `(${p.wasmByteCode.length} b64 chars)` : undefined });
+  const r = await W().requestTransaction(JSON.stringify(p));
+  log('requestTransaction ←', r);
+  if (r?.txHash) { $('tx').value = r.txHash; setTimeout(tx, 6000); }
+  if (r?.codeId) $('codeId').value = r.codeId;
+  return r;
+}
+async function storeCode() {
+  const { b64, bytes } = await api('/api/wasm');
+  log('wasm', `${bytes} bytes`);
+  await txReq({ transactionType: 'ContractDeploy', wasmByteCode: b64 });
+}
+async function instantiate() {
+  const { pubkey } = await api('/api/pubkey');
+  await txReq({ transactionType: 'ContractDeploy', codeId: String($('codeId').value), label: 'beacon-spike', admin: $('addr').value, initMsg: JSON.stringify({ verifier_pubkey: pubkey }) });
+}
+async function ping() {
+  await txReq({ transactionType: 'ContractExecution', contractAddress: $('contract').value, msg: JSON.stringify({ ping: { note: 'hello from ME Pass' } }), funds: JSON.stringify([{ denom: 'umec', amount: String($('amt').value) }]) });
+}
+async function attest() {
+  const payload = JSON.stringify({ addr: $('addr').value, task: 'spike', exp: Date.now() + 600000 });
+  const { signature } = await api('/api/sign?payload=' + encodeURIComponent(payload));
+  await txReq({ transactionType: 'ContractExecution', contractAddress: $('contract').value, msg: JSON.stringify({ attest: { payload, signature } }) });
+}
+async function state() { log('contract state', await api('/api/state?contract=' + $('contract').value)); }
+async function tx() {
+  const r = await api('/api/tx?hash=' + $('tx').value);
+  log('tx', { code: r.code, raw_log: r.raw_log, contractAddrs: r.contractAddrs, codeIds: r.codeIds, httpStatus: r.httpStatus });
+  if (r.codeIds?.[0] && !$('codeId').value) $('codeId').value = r.codeIds[0];
+  if (r.contractAddrs?.[0]) $('contract').value = r.contractAddrs[0];
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+// Read-only access to ME Hub REST: contract queries and ME ID lookups.
+import type { Config, DevIdentity } from './config.ts';
+
+async function getJson(url: string): Promise<{ status: number; body: any }> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  const text = await r.text();
+  try {
+    return { status: r.status, body: JSON.parse(text) };
+  } catch {
+    return { status: r.status, body: text };
+  }
+}
+
+export type ChainTask = {
+  id: number; creator: string; order_commit: string; meta_hash: string; slots: number; claimed: number;
+  reward_per_slot: string; escrow: string; deadline: number; created_at: number; status: 'open' | 'closed'; refunded: string;
+};
+export type ChainClaim = { address: string; answer_hash: string; at: number };
+
+export type Chain = {
+  chainId(): Promise<string>;
+  query<T>(msg: object): Promise<T>;
+  identity(address: string): Promise<Identity | null>;
+};
+
+export type Identity = { did: string; kycLevel: string; status: string; region: string; dev?: boolean };
+
+export function restChain(cfg: Config): Chain {
+  return {
+    async chainId() {
+      const r = await getJson(`${cfg.rest}/cosmos/base/tendermint/v1beta1/node_info`);
+      return r.body?.default_node_info?.network;
+    },
+    async query<T>(msg: object): Promise<T> {
+      if (!cfg.contract) throw new Error('BEACON_CONTRACT is not set');
+      const q = Buffer.from(JSON.stringify(msg)).toString('base64');
+      const r = await getJson(`${cfg.rest}/cosmwasm/wasm/v1/contract/${cfg.contract}/smart/${encodeURIComponent(q)}`);
+      if (r.status !== 200) throw new Error(`contract query failed: ${JSON.stringify(r.body).slice(0, 200)}`);
+      return r.body.data as T;
+    },
+    async identity(address: string): Promise<Identity | null> {
+      const dev: DevIdentity | undefined = cfg.devIdentities[address];
+      if (dev) return { did: dev.did, kycLevel: dev.kycLevel, status: 'DID_STATUS_ACTIVE', region: dev.region, dev: true };
+      const r = await getJson(`${cfg.identityRest}/metaearth/did/did?address=${encodeURIComponent(address)}`);
+      const info = r.body?.info;
+      if (!info?.did) return null;
+      // The region written into the KYC credential by the official issuer (ID-document country).
+      let region = '';
+      const k = await getJson(`${cfg.identityRest}/metaearth/kyc/KYC?did=${encodeURIComponent(info.did)}`).catch(() => null);
+      if (k?.body?.kyc?.data) region = Buffer.from(k.body.kyc.data, 'base64').toString('utf8');
+      if (!/^[a-z_]{2,20}$/.test(region)) region = info.regionId || '';
+      return { did: String(info.did), kycLevel: info.kycLevel, status: info.status, region };
+    },
+  };
+}
+
+export const ADDRESS_RE = /^me1[02-9ac-hj-np-z]{38,58}$/;

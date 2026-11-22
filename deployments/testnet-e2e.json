@@ -1,0 +1,143 @@
+{
+ "when": "2026-11-22T04:06:27.072Z",
+ "contract": "me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk",
+ "task_id": 2,
+ "create_tx": "503D9A19D6D0CBE6D5969401B4A917F01AE63B34C297F56179A0D7A126382644",
+ "claim_txs": [
+  "EE92BE96DA4FA7C1860BB3A1303F5AD4B7883F883D9A77B00728DBD18C296BF7",
+  "FE5BC42678FB5F05D21D507E6EDD6D96894AA0C288D648F0ACA839707030B61A"
+ ],
+ "close_tx": "A96AD30E7C9575F55C0F14D64AFDA0C4D810414970EB7AB25BB4A204307E5478",
+ "results": [
+  {
+   "step": "server key matches the contract verifier key",
+   "ok": true,
+   "detail": {
+    "pub": "AicTsd1FkHvoiPZaj+Za1KZX3mGL3vAmfqxuUl3ueGGq"
+   }
+  },
+  {
+   "step": "agent paid 0.03 MEC into escrow via MCP and got a task",
+   "ok": true,
+   "detail": {
+    "task_id": 2,
+    "share_url": "http://localhost:8799/#/task/2",
+    "paid": "0.03 MEC",
+    "tx": "503D9A19D6D0CBE6D5969401B4A917F01AE63B34C297F56179A0D7A126382644",
+    "budget_remaining": "0.44 MEC",
+    "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz"
+   }
+  },
+  {
+   "step": "agent refuses a task over its budget",
+   "ok": true,
+   "detail": "Error: over budget: needs 1 MEC, remaining 0.44 MEC of 0.5 MEC"
+  },
+  {
+   "step": "wallet without ME ID is refused",
+   "ok": true,
+   "detail": {
+    "eligible": false,
+    "reason": "no_me_id"
+   }
+  },
+  {
+   "step": "another wallet cannot use Alice's proof (contract rejects)",
+   "ok": true,
+   "detail": "Error: Query failed with (6): rpc error: code = Unknown desc = failed to execute message; message index: 0: bad proof signature: execute wasm contract failed [C"
+  },
+  {
+   "step": "Alice claims with ME Pass-style contract execute",
+   "ok": true,
+   "detail": {
+    "tx": "EE92BE96DA4FA7C1860BB3A1303F5AD4B7883F883D9A77B00728DBD18C296BF7"
+   }
+  },
+  {
+   "step": "same DID cannot claim twice (contract)",
+   "ok": true,
+   "detail": "Error: Query failed with (6): rpc error: code = Unknown desc = failed to execute message; message index: 0: this DID already claimed this task: execute wasm con"
+  },
+  {
+   "step": "server also reports already_claimed",
+   "ok": true,
+   "detail": {
+    "eligible": false,
+    "reason": "already_claimed"
+   }
+  },
+  {
+   "step": "first failed quality check asks for a retry",
+   "ok": true,
+   "detail": {
+    "retry": true,
+    "problems": [
+     "attn",
+     "freq",
+     "freq2"
+    ]
+   }
+  },
+  {
+   "step": "second failure is accepted as low quality",
+   "ok": true,
+   "detail": {
+    "low_quality": true
+   }
+  },
+  {
+   "step": "low-quality answer is still paid (reward minus gas)",
+   "ok": true,
+   "detail": {
+    "delta": "956271",
+    "tx": "FE5BC42678FB5F05D21D507E6EDD6D96894AA0C288D648F0ACA839707030B61A"
+   }
+  },
+  {
+   "step": "status shows 2 of 3 answers",
+   "ok": true,
+   "detail": {
+    "task_id": 2,
+    "title": "E2E: ME Pass friction",
+    "answers": 2,
+    "slots": 3,
+    "status": "open",
+    "deadline": "2026-11-23T04:06:01.000Z",
+    "reward_per_answer": "0.01 MEC"
+   }
+  },
+  {
+   "step": "agent results include both countries and wrap free text as untrusted",
+   "ok": true,
+   "detail": "{\n  \"title\": \"E2E: ME Pass friction\",\n  \"total_answers\": 2,\n  \"low_quality\": 1,\n  \"low_quality_excluded\": false,\n  \"note\": \"Countries with fewer than 1 answers are merged or only counted (0 suppressed). Country = ID-document country from KYC, not residence.\",\n  \"overall\": {\n    \"group\": \"all\",\n    \""
+  },
+  {
+   "step": "excluding low quality drops Bob",
+   "ok": true,
+   "detail": "{\n  \"title\": \"E2E: ME Pass friction\",\n  \"total_answers\": 1,\n  \"low_quality\": 1,\n  \"low_quality_excluded\": true,\n  \"note\": \"Countries with fewer than 1 answers are merged or only counted (0 suppressed)"
+  },
+  {
+   "step": "close refunds the unused 0.01 MEC",
+   "ok": true,
+   "detail": {
+    "task_id": 2,
+    "tx": "A96AD30E7C9575F55C0F14D64AFDA0C4D810414970EB7AB25BB4A204307E5478",
+    "refunded": "0.01 MEC"
+   }
+  },
+  {
+   "step": "agent net spend = 2 rewards + gas",
+   "ok": true,
+   "detail": {
+    "spent": "2012444",
+    "budget": {
+     "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz",
+     "wallet_balance": "1.86550679 MEC",
+     "budget_cap": "0.5 MEC",
+     "spent": "0.06 MEC",
+     "remaining": "0.44 MEC"
+    }
+   }
+  }
+ ]
+}

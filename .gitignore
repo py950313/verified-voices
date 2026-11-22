@@ -1,3 +1,7 @@
 target/
 *PROTOTYPE-wipe-me*
 node_modules/
+server/data/
+mcp/.state/
+*.sqlite
+.env

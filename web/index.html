@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verified Voices</title>
+  <meta name="description" content="Ask ME ID verified humans, pay them in MEC. One answer per DID.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a href="#/" class="brand">Verified Voices</a>
+    <nav>
+      <a href="#/create" data-i18n="nav.create">Create a task</a>
+      <a href="#/agents" data-i18n="nav.agents">For AI agents</a>
+      <button id="lang" type="button">中文</button>
+    </nav>
+  </header>
+  <div id="netbar" class="netbar" hidden></div>
+  <main id="app"><p class="muted">Loading…</p></main>
+  <footer class="foot">
+    <span data-i18n="foot.disclaimer">Not an investment or financial service. Answers are linked to a verified, unique ME ID, which does not prove the owner is the one typing right now.</span>
+  </footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

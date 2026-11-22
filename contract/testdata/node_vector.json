@@ -1,0 +1,11 @@
+{
+ "pubkey": "A6TCSn+MSpA7UL9/E3RLTyRklTMOCsm+3Ol4VLxIq9AD",
+ "signature": "eQnKd7jHNgJ1/S6wnxdAq/ERmv2vb9wk7nHsq3rZvtkI+6hdMPyyFtELy/pDaPC0SWAK3xZ2EwXjFgtzRgxIEw==",
+ "chainId": "cosmos-testnet-14002",
+ "contract": "cosmos2contract",
+ "taskId": 7,
+ "sender": "alice",
+ "did": "2408054818907",
+ "answerHash": "abababababababababababababababababababababababababababababababab",
+ "expires": 1571798019
+}

@@ -33,6 +33,10 @@ export type Config = {
   retentionDays: number;
   /** Explicitly labelled development identities. Refused on mainnet (see assertSafe). */
   devIdentities: Record<string, DevIdentity>;
+  /** AI summary of free-text answers; null when off. */
+  aiSummary: { model: string } | null;
+  /** Block explorer base URL (`<base>/transactions/<hash>`, `<base>/accountDetails/<address>`), or empty. */
+  explorer: string;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -58,6 +62,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     minGroup: Number(env.BEACON_MIN_GROUP ?? 5),
     retentionDays: Number(env.BEACON_RETENTION_DAYS ?? 90),
     devIdentities: env.BEACON_DEV_IDENTITIES ? JSON.parse(env.BEACON_DEV_IDENTITIES) : {},
+    aiSummary: env.BEACON_AI_SUMMARY === 'claude' ? { model: env.BEACON_AI_MODEL ?? 'claude-opus-5-5' } : null,
+    explorer: (env.BEACON_EXPLORER ?? (network === 'mainnet' ? 'https://explorer.mec.me' : '')).replace(/\/$/, ''),
   };
 }
 

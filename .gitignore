@@ -5,3 +5,5 @@ server/data/
 mcp/.state/
 *.sqlite
 .env
+server/data*/
+*.key.json

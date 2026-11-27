@@ -5,6 +5,7 @@ import { ADDRESS_RE } from './chain.ts';
 import { canonical, proofPayload, randomToken, safeEqual, sha256hex, signLowS, taskToken, type Secrets } from './crypto.ts';
 import type { Store } from './db.ts';
 import { aggregate } from './results.ts';
+import { summaryInput, type Summarizer } from './summary.ts';
 import { InputError, parseTaskDef, publicDef, qualityProblems, validateAnswers } from './task.ts';
 
 const KYC_RANK: Record<string, number> = { KYC_LEVEL_ONE: 1, KYC_LEVEL_TWO: 2, KYC_LEVEL_THREE: 3 };
@@ -21,11 +22,21 @@ export class HttpError extends Error {
   }
 }
 
-export type Deps = { cfg: Config; chain: Chain; store: Store; secrets: Secrets; now: () => number };
+export type Deps = { cfg: Config; chain: Chain; store: Store; secrets: Secrets; now: () => number; summarizer?: Summarizer };
+type ContractConfig = { admin: string; paused: boolean; chain_identity?: boolean; min_kyc_level?: number };
 
 export function service(d: Deps) {
   const { cfg, chain, store, secrets } = d;
   const now = () => Math.floor(d.now());
+  let contractCfg: { at: number; value: ContractConfig | null } = { at: -Infinity, value: null };
+  async function contractConfig(): Promise<ContractConfig | null> {
+    if (now() - contractCfg.at > 60) {
+      const value = await chain.query<ContractConfig>({ config: {} }).catch(() => contractCfg.value);
+      contractCfg = { at: now(), value };
+    }
+    return contractCfg.value;
+  }
+  const summaries = new Map<string, Promise<unknown>>();
 
   async function chainTask(taskId: number): Promise<ChainTask> {
     return chain.query<ChainTask>({ task: { task_id: taskId } });
@@ -87,7 +98,8 @@ export function service(d: Deps) {
     sync,
     eligibility,
 
-    info() {
+    async info() {
+      const c = await contractConfig();
       return {
         network: cfg.network,
         chainId: cfg.chainId,
@@ -95,6 +107,10 @@ export function service(d: Deps) {
         verifierPubkey: secrets.publicKeyB64,
         devIdentities: Object.keys(cfg.devIdentities).length > 0,
         minGroup: cfg.minGroup,
+        // The contract itself checks each respondent's ME ID on ME Hub (see contract/src/identity.rs).
+        chainIdentity: c?.chain_identity === true,
+        aiSummary: !!(cfg.aiSummary && d.summarizer),
+        explorer: cfg.explorer,
       };
     },
 
@@ -218,6 +234,51 @@ export function service(d: Deps) {
         questions: publicDef(t.def).questions,
         chain: { status: ct.status, slots: ct.slots, claimed: ct.claimed, escrow: ct.escrow, refunded: ct.refunded, deadline: ct.deadline },
         ...aggregate(t.def, store.claimedSubmissions(taskId), cfg.minGroup, excludeLow),
+      };
+    },
+
+    /**
+     * AI summary of the free-text answers the creator can already see (groups above the
+     * k-anonymity floor), cached per answer count so it is made once per new answer.
+     */
+    async summary(taskId: number, token: unknown, excludeLow: boolean, language: 'zh' | 'en') {
+      const t = checkToken(taskId, token);
+      if (!cfg.aiSummary || !d.summarizer) throw new HttpError(501, { error: 'AI summary is not enabled on this server' });
+      await sync(taskId);
+      const agg = aggregate(t.def, store.claimedSubmissions(taskId), cfg.minGroup, excludeLow);
+      const groups = [agg.overall, ...agg.groups].filter((g) => g != null);
+      const input = summaryInput(t.def, groups, language);
+      if (!input) throw new HttpError(409, { error: `not enough answers to summarise (minimum ${cfg.minGroup}) or no free-text questions` });
+      const key = `${agg.total}|${excludeLow ? 1 : 0}|${language}|${cfg.aiSummary.model}`;
+      const cached = store.getSummary(taskId, key);
+      if (cached) return { cached: true, answers: agg.total, model: cfg.aiSummary.model, summary: JSON.parse(cached) };
+      // Concurrent requests for the same summary share one model call.
+      const mk = `${taskId}|${key}`;
+      if (!summaries.has(mk)) {
+        const job = d.summarizer(input).then(
+          (s) => { store.putSummary(taskId, key, JSON.stringify(s), now()); return s; },
+          (e) => { throw new HttpError(502, { error: `AI summary failed: ${String((e as Error).message ?? e).slice(0, 200)}` }); },
+        );
+        summaries.set(mk, job.finally(() => summaries.delete(mk)));
+      }
+      const summary = await summaries.get(mk)!;
+      return { cached: false, answers: agg.total, model: cfg.aiSummary.model, summary };
+    },
+
+    /** Public, on-chain evidence of real use: contract settings, tasks and recent transactions. */
+    async evidence() {
+      const c = await contractConfig();
+      const tasks = await chain.query<ChainTask[]>({ tasks: { limit: 100 } }).catch(() => [] as ChainTask[]);
+      const txs = chain.contractTxs ? await chain.contractTxs(20).catch(() => []) : [];
+      return {
+        network: cfg.network,
+        chain_id: cfg.chainId,
+        contract: cfg.contract,
+        chain_identity: c?.chain_identity === true,
+        explorer: cfg.explorer,
+        tasks: tasks.map((x) => ({ id: x.id, slots: x.slots, claimed: x.claimed, reward_per_slot_umec: x.reward_per_slot, status: x.status, created_at: x.created_at, deadline: x.deadline })),
+        claims_on_chain: tasks.reduce((n, x) => n + x.claimed, 0),
+        recent_txs: txs,
       };
     },
 

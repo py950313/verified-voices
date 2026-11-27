@@ -36,6 +36,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS failed_attempts (
         task_id INTEGER NOT NULL, did TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (task_id, did));
       CREATE TABLE IF NOT EXISTS credit (did TEXT PRIMARY KEY, score INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS summaries (
+        task_id INTEGER NOT NULL, cache_key TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL,
+        PRIMARY KEY (task_id, cache_key));
       CREATE TABLE IF NOT EXISTS credit_events (
         did TEXT NOT NULL, task_id INTEGER NOT NULL, delta INTEGER NOT NULL, at INTEGER NOT NULL,
         PRIMARY KEY (did, task_id));
@@ -108,10 +111,20 @@ export class Store {
     return this.db.prepare('SELECT * FROM submissions WHERE task_id = ? AND claimed_at IS NOT NULL').all(taskId) as SubmissionRow[];
   }
 
-  /** Retention: raw answers of tasks whose deadline passed more than `days` ago are deleted. */
+  getSummary(taskId: number, key: string): string | undefined {
+    const r = this.db.prepare('SELECT body FROM summaries WHERE task_id = ? AND cache_key = ?').get(taskId, key) as { body: string } | undefined;
+    return r?.body;
+  }
+  putSummary(taskId: number, key: string, body: string, now: number) {
+    this.db.prepare('INSERT OR REPLACE INTO summaries (task_id, cache_key, body, created_at) VALUES (?, ?, ?, ?)').run(taskId, key, body, now);
+  }
+
+  /** Retention: raw answers (and summaries made from them) of tasks whose deadline passed more than `days` ago are deleted. */
   purge(now: number, days: number): number {
     const cutoff = now - days * 86400;
-    const r = this.db.prepare(`DELETE FROM submissions WHERE task_id IN (SELECT task_id FROM tasks WHERE deadline < ?)`).run(cutoff);
+    const old = `SELECT task_id FROM tasks WHERE deadline < ?`;
+    const r = this.db.prepare(`DELETE FROM submissions WHERE task_id IN (${old})`).run(cutoff);
+    this.db.prepare(`DELETE FROM summaries WHERE task_id IN (${old})`).run(cutoff);
     return Number(r.changes);
   }
 }

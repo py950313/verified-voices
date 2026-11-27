@@ -33,6 +33,14 @@ pub enum ContractError {
     ProofExpired,
     #[error("bad proof signature")]
     BadSignature,
+    #[error("sender has no active ME ID on chain")]
+    NoMeId,
+    #[error("sender's ME ID KYC level is below {required}")]
+    KycTooLow { required: u32 },
+    #[error("proof DID does not match the sender's ME ID on chain")]
+    DidMismatch,
+    #[error("migration from {0} is not supported")]
+    WrongContract(String),
     #[error("task can only be closed by its creator before the deadline unless all slots are taken")]
     CannotCloseYet,
 }

@@ -17,10 +17,14 @@ export type ChainTask = {
 };
 export type ChainClaim = { address: string; answer_hash: string; at: number };
 
+export type ContractTx = { hash: string; height: number; time: string; action: string; task_id?: number };
+
 export type Chain = {
   chainId(): Promise<string>;
   query<T>(msg: object): Promise<T>;
   identity(address: string): Promise<Identity | null>;
+  /** Recent transactions that executed the contract, newest first. */
+  contractTxs?(limit: number): Promise<ContractTx[]>;
 };
 
 export type Identity = { did: string; kycLevel: string; status: string; region: string; dev?: boolean };
@@ -37,6 +41,17 @@ export function restChain(cfg: Config): Chain {
       const r = await getJson(`${cfg.rest}/cosmwasm/wasm/v1/contract/${cfg.contract}/smart/${encodeURIComponent(q)}`);
       if (r.status !== 200) throw new Error(`contract query failed: ${JSON.stringify(r.body).slice(0, 200)}`);
       return r.body.data as T;
+    },
+    async contractTxs(limit: number): Promise<ContractTx[]> {
+      if (!cfg.contract) return [];
+      const ev = encodeURIComponent(`wasm._contract_address='${cfg.contract}'`);
+      const r = await getJson(`${cfg.rest}/cosmos/tx/v1beta1/txs?events=${ev}&pagination.limit=${limit}&order_by=2`);
+      return (r.body?.tx_responses ?? []).map((t: any) => {
+        const attrs = (t.events ?? []).filter((e: any) => e.type === 'wasm').flatMap((e: any) => e.attributes ?? []);
+        const get = (k: string) => attrs.find((a: any) => a.key === k)?.value;
+        const id = get('task_id');
+        return { hash: t.txhash, height: Number(t.height), time: t.timestamp, action: get('action') ?? 'execute', task_id: id ? Number(id) : undefined };
+      });
     },
     async identity(address: string): Promise<Identity | null> {
       const dev: DevIdentity | undefined = cfg.devIdentities[address];

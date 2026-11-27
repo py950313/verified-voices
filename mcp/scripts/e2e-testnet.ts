@@ -118,6 +118,17 @@ const b1 = await api(`/api/tasks/${id}/submit`, { method: 'POST', body: JSON.str
 check('first failed quality check asks for a retry', b1.status === 422 && b1.body.retry, b1.body);
 const b2 = await api(`/api/tasks/${id}/submit`, { method: 'POST', body: JSON.stringify({ address: bob.address, answers: BAD, consent: true }) });
 check('second failure is accepted as low quality', b2.status === 200 && b2.body.low_quality === true, { low_quality: b2.body.low_quality });
+// On-chain identity (contract 0.2.0): the contract asks ME Hub itself through the wasm DID query.
+const REAL_TESTNET_DID = { address: 'me1q30g0n5fe3e2lgsxwsdgt8qn44ajjxseehxhzl', did: '0000000000001' };
+const seen: any = await agent.queryContractSmart(dep.contract, { chain_identity: { address: REAL_TESTNET_DID.address } });
+const none: any = await agent.queryContractSmart(dep.contract, { chain_identity: { address: bob.address } });
+check('contract reads a real testnet ME ID through the wasm DID query', seen?.did === REAL_TESTNET_DID.did && seen?.status === 'DID_STATUS_ACTIVE' && none === null, { seen, none });
+const setChainId = (on: boolean) => agent.execute(agentAddr, dep.contract, { update_config: { chain_identity: on } }, 'auto');
+await setChainId(true);
+const noRealId = await claim(bob, b2.body.msg).then(() => 'accepted', (e) => String(e));
+await setChainId(false);
+check('with chain_identity on, a valid backend proof without a real ME ID is refused on chain', /no active ME ID on chain/.test(noRealId), noRealId.slice(0, 160));
+
 const bBefore = BigInt((await bob.client.getBalance(bob.address, 'umec')).amount);
 const bTx = await claim(bob, b2.body.msg);
 const bAfter = BigInt((await bob.client.getBalance(bob.address, 'umec')).amount);

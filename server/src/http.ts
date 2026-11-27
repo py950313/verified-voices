@@ -57,8 +57,9 @@ export function createServer(svc: Service, webDir: string) {
     let match: RegExpMatchArray | null;
     try {
       if (!p.startsWith('/api/')) return serveStatic(webDir, p, res);
-      if (m === 'GET' && p === '/api/info') return send(res, 200, svc.info());
+      if (m === 'GET' && p === '/api/info') return send(res, 200, await svc.info());
       if (m === 'GET' && p === '/api/stats') return send(res, 200, await svc.stats());
+      if (m === 'GET' && p === '/api/evidence') return send(res, 200, await svc.evidence());
       // Agent and web: request a task -> 402 Payment Required with what to pay and where.
       if (m === 'POST' && p === '/api/orders') {
         const body = await readJson(req);
@@ -81,6 +82,10 @@ export function createServer(svc: Service, webDir: string) {
         if (m === 'POST' && sub === '/claimed') return send(res, 200, await svc.confirmClaim(id));
         if (m === 'GET' && sub === '/results') return send(res, 200, await svc.results(id, token, url.searchParams.get('exclude_low') === '1'));
         if (m === 'GET' && sub === '/close-msg') return send(res, 200, svc.closeMsg(id, token));
+        if (m === 'POST' && sub === '/summary') {
+          const lang = url.searchParams.get('lang') === 'zh' ? 'zh' : 'en';
+          return send(res, 200, await svc.summary(id, token, url.searchParams.get('exclude_low') === '1', lang));
+        }
       }
       send(res, 404, { error: 'not found' });
     } catch (e) {

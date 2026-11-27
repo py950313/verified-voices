@@ -10,6 +10,17 @@ pub struct Config {
     pub paused: bool,
     /// Longest validity a claim proof may have, in seconds.
     pub max_proof_ttl: u64,
+    /// Also check the sender's DID on ME Hub from the contract (see `identity`). Off for testnet
+    /// runs with development identities; on for mainnet.
+    #[serde(default)]
+    pub chain_identity: bool,
+    /// Lowest KYC level accepted by the on-chain check (2 = `KYC_LEVEL_TWO`, advanced).
+    #[serde(default = "default_min_kyc")]
+    pub min_kyc_level: u32,
+}
+
+pub fn default_min_kyc() -> u32 {
+    2
 }
 
 #[cw_serde]

@@ -51,3 +51,6 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 .consent ul { padding-left: 1.2em; }
 pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: .85rem; }
 @media (max-width: 520px) { main { padding: 16px 12px 40px; } .stat { font-size: 1.4rem; } }
+table.ev td:first-child, table.ev td:last-child { width: auto; text-align: left; }
+table.ev th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+h3 { font-size: 1rem; margin: 1em 0 .3em; }

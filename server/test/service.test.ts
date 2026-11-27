@@ -12,12 +12,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { assertSafe, loadConfig } from '../src/config.ts';
+import { assertSafe, loadConfig, type Config } from '../src/config.ts';
 import type { Chain, ChainTask, Identity } from '../src/chain.ts';
 import { loadSecrets, proofPayload } from '../src/crypto.ts';
 import { Store } from '../src/db.ts';
 import { HttpError, service } from '../src/service.ts';
 import { InputError, parseTaskDef, publicDef } from '../src/task.ts';
+import { deidentify, type Summarizer, type SummaryInput } from '../src/summary.ts';
 
 const CONTRACT = 'me1contractxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 const addr = (n: number) => 'me1' + String(n).padStart(38, 'q').replace(/[^02-9ac-hj-np-z]/g, 'q');
@@ -44,6 +45,8 @@ function fakeChain(identities: Record<string, Identity>) {
     async identity(a) { return identities[a] ?? null; },
     async query<T>(msg: any): Promise<T> {
       if (msg.task) { const t = tasks.get(msg.task.task_id); if (!t) throw new Error('not found'); return t as T; }
+      if (msg.config) return { admin: addr(999), paused: false, chain_identity: true, min_kyc_level: 2 } as T;
+      if (msg.tasks) return [...tasks.values()] as T;
       if (msg.task_by_commit) return ([...tasks.values()].find((t) => t.order_commit === msg.task_by_commit.order_commit) ?? null) as T;
       if (msg.claimed) return (claims.get(msg.claimed.task_id)?.get(msg.claimed.did) ?? null) as T;
       if (msg.claims) {
@@ -69,14 +72,14 @@ function fakeChain(identities: Record<string, Identity>) {
   };
 }
 
-function setup(identities: Record<string, Identity> = {}) {
+function setup(identities: Record<string, Identity> = {}, over: Partial<Config> = {}, summarizer?: Summarizer) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beacon-'));
-  const cfg = { ...loadConfig({ BEACON_CONTRACT: CONTRACT, BEACON_DATA_DIR: dir } as any) };
+  const cfg = { ...loadConfig({ BEACON_CONTRACT: CONTRACT, BEACON_DATA_DIR: dir } as any), ...over };
   const fake = fakeChain(identities);
   const secrets = loadSecrets(dir);
   const store = new Store(':memory:');
   let t = 1_800_000_000;
-  const svc = service({ cfg, chain: fake.chain, store, secrets, now: () => t });
+  const svc = service({ cfg, chain: fake.chain, store, secrets, now: () => t, summarizer });
   return { cfg, fake, secrets, store, svc, advance: (s: number) => (t += s), now: () => t };
 }
 
@@ -203,4 +206,67 @@ test('development identities are refused on mainnet', () => {
   assert.throws(() => assertSafe(loadConfig({ BEACON_NETWORK: 'mainnet', BEACON_DEV_IDENTITIES: dev } as any), 'me-chain'));
   assert.throws(() => assertSafe(loadConfig({ BEACON_DEV_IDENTITIES: dev } as any), 'me-chain'));
   assert.doesNotThrow(() => assertSafe(loadConfig({ BEACON_DEV_IDENTITIES: dev } as any), 'mechain_400-1'));
+});
+
+test('de-identification removes contact details and ID numbers, keeps ordinary numbers', () => {
+  const out = deidentify('Mail me at jane.doe@mail.co, call +63 912 345 6789, my DID 2408054818907, wallet me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz, see https://x.co/a or @janedoe. Failed 2 times on v3.5.9, 50% of the time.');
+  for (const leaked of ['jane.doe', '912', '2408054818907', 'me1smcq', 'x.co', '@janedoe']) assert.ok(!out.includes(leaked), `${leaked} in ${out}`);
+  for (const kept of ['2 times', 'v3.5.9', '50%']) assert.ok(out.includes(kept), `${kept} missing from ${out}`);
+});
+
+// Protects the AI summary path: it is off unless configured, needs the results token, never runs
+// below the k-anonymity floor, sends only de-identified text from groups the creator can already
+// see, and calls the model once per answer count. Fails if contact details reach the model or a
+// small country is sent as its own group.
+test('AI summary: off by default, token, floor, de-identified input, cached per answer count', async () => {
+  const ids: Record<string, Identity> = {};
+  const regions = [...Array(5).fill('twn'), 'phl', 'idn'];
+  regions.forEach((r, i) => (ids[addr(i + 1)] = ident(String(200 + i), r)));
+  const calls: SummaryInput[] = [];
+  const summarizer: Summarizer = async (input) => {
+    calls.push(input);
+    return { overall: [{ issue: 'Bridge screen fails', mentions: input.groups[0].n, example: 'The bridge did not load' }], by_group: [], note: '' };
+  };
+
+  const off = setup(ids);
+  const t0 = await paidTask(off, 20);
+  await assert.rejects(off.svc.summary(t0.id, t0.token, false, 'en'), (e: HttpError) => e.status === 501);
+
+  const s = setup(ids, { aiSummary: { model: 'test-model' } }, summarizer);
+  const { id, token } = await paidTask(s, 20);
+  const answer = async (i: number, stuck: string) => {
+    const r: any = await s.svc.submit(id, { address: addr(i + 1), answers: { ...GOOD, stuck }, consent: true });
+    s.fake.claim(id, addr(i + 1), r.msg.claim);
+  };
+  await answer(0, 'Bridge failed. Mail me at a.b@mail.co or +886 912 345 678');
+  for (let i = 1; i < 4; i++) await answer(i, 'The bridge screen');
+  await assert.rejects(s.svc.summary(id, 'nope', false, 'en'), (e: HttpError) => e.status === 403);
+  await assert.rejects(s.svc.summary(id, token, false, 'en'), (e: HttpError) => e.status === 409, 'below the floor nothing is sent');
+  assert.equal(calls.length, 0);
+  for (let i = 4; i < regions.length; i++) await answer(i, `Staking page, from ${regions[i]}`);
+
+  const r = await s.svc.summary(id, token, false, 'zh');
+  assert.equal(r.cached, false);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].groups.map((g) => [g.group, g.n]), [['all', 7], ['twn', 5]], 'phl and idn (1 each) are not sent as groups');
+  assert.equal(calls[0].language, 'zh');
+  const sent = JSON.stringify(calls[0]);
+  assert.ok(!sent.includes('mail.co') && !sent.includes('912'), 'contact details removed');
+  assert.ok(!sent.includes('"did"') && !sent.includes('me1'), 'no DIDs or addresses');
+  const again = await s.svc.summary(id, token, false, 'zh');
+  assert.equal(again.cached, true);
+  assert.equal(calls.length, 1, 'same answers: no second model call');
+});
+
+test('info and evidence report the contract on-chain ME ID check and claims', async () => {
+  const s = setup({ [addr(1)]: ident('11') });
+  const { id } = await paidTask(s);
+  const r: any = await s.svc.submit(id, { address: addr(1), answers: GOOD, consent: true });
+  s.fake.claim(id, addr(1), r.msg.claim);
+  assert.equal((await s.svc.info()).chainIdentity, true);
+  const ev = await s.svc.evidence();
+  assert.equal(ev.chain_identity, true);
+  assert.equal(ev.claims_on_chain, 1);
+  assert.deepEqual(ev.tasks.map((t) => [t.id, t.claimed]), [[id, 1]]);
+  assert.ok(!JSON.stringify(ev).includes('"did"'));
 });

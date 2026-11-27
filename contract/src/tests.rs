@@ -3,8 +3,15 @@
 //! they fail if funds can be taken twice, by the wrong address, with an altered proof, or after
 //! a task is closed. Passing does NOT prove the backend signs the same payload format; the
 //! backend has its own test against `proof_payload`.
-use cosmwasm_std::{coin, coins, Addr, Binary, Empty, Uint128};
-use cw_multi_test::{App, AppBuilder, Contract, ContractWrapper, Executor};
+use std::collections::HashMap;
+
+use cosmwasm_std::testing::{MockApi, MockStorage};
+use cosmwasm_std::{coin, coins, Addr, Api, Binary, BlockInfo, Empty, Querier, Storage, Uint128};
+use cw_multi_test::error::{bail, AnyResult};
+use cw_multi_test::{
+    App, AppBuilder, BankKeeper, Contract, ContractWrapper, DistributionKeeper, Executor, FailingModule,
+    GovFailingModule, IbcFailingModule, StakeKeeper, Stargate, WasmKeeper,
+};
 use k256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey};
 use sha2::{Digest, Sha256};
 
@@ -16,6 +23,57 @@ use crate::ContractError;
 
 const DENOM: &str = "umec";
 
+/// Stands in for ME Hub's `/metaearth.did.Query/Did`: address -> (did, status, kyc level), answered
+/// in the proto JSON shape wasmd 0.43 returns. Unknown addresses fail like the chain does.
+#[derive(Default)]
+struct DidRegistry(HashMap<String, (String, String, String)>);
+
+impl Stargate for DidRegistry {
+    fn query(&self, _: &dyn Api, _: &dyn Storage, _: &dyn Querier, _: &BlockInfo, path: String, data: Binary) -> AnyResult<Binary> {
+        if path != crate::identity::DID_QUERY_PATH {
+            bail!("path not allowed: {path}");
+        }
+        assert_eq!(data[0], 0x0a, "field 1, length-delimited");
+        let address = std::str::from_utf8(&data[2..2 + data[1] as usize]).unwrap();
+        match self.0.get(address) {
+            Some((did, status, kyc)) => {
+                let json = format!(
+                    r#"{{"info":{{"did":"{did}","address":"{address}","pubkey":"","status":"{status}","regionId":"","kycLevel":"{kyc}","sub_account":""}}}}"#
+                );
+                Ok(Binary::from(json.into_bytes()))
+            }
+            None => bail!("codespace did code 111: DID not found"),
+        }
+    }
+}
+
+type TestApp = App<
+    BankKeeper,
+    MockApi,
+    MockStorage,
+    FailingModule<Empty, Empty, Empty>,
+    WasmKeeper<Empty, Empty>,
+    StakeKeeper,
+    DistributionKeeper,
+    IbcFailingModule,
+    GovFailingModule,
+    DidRegistry,
+>;
+
+fn registry() -> DidRegistry {
+    let mut m = HashMap::new();
+    for (addr, status, kyc) in [
+        ("alice", "DID_STATUS_ACTIVE", "KYC_LEVEL_TWO"),
+        ("bob", "DID_STATUS_ACTIVE", "KYC_LEVEL_TWO"),
+        ("carol", "DID_STATUS_ACTIVE", "KYC_LEVEL_TWO"),
+        ("basic", "DID_STATUS_ACTIVE", "KYC_LEVEL_ONE"),
+        ("frozen", "DID_STATUS_INACTIVE", "KYC_LEVEL_TWO"),
+    ] {
+        m.insert(addr.to_string(), (format!("did:me:{addr}"), status.to_string(), kyc.to_string()));
+    }
+    DidRegistry(m)
+}
+
 fn escrow_contract() -> Box<dyn Contract<Empty>> {
     Box::new(ContractWrapper::new(execute, instantiate, query).with_migrate(migrate))
 }
@@ -25,13 +83,13 @@ fn hex64(seed: &str) -> String {
 }
 
 struct Env {
-    app: App,
+    app: TestApp,
     contract: Addr,
     key: SigningKey,
 }
 
 fn setup() -> Env {
-    let mut app = AppBuilder::new().build(|router, _, storage| {
+    let mut app = AppBuilder::new().with_stargate(registry()).build(|router, _, storage| {
         // The creator also holds a foreign denom to check it is refused as payment.
         let funds = vec![coin(1_000, "uatom"), coin(1_000_000, DENOM)];
         router.bank.init_balance(storage, &Addr::unchecked("creator"), funds).unwrap();
@@ -43,7 +101,13 @@ fn setup() -> Env {
         .instantiate_contract(
             code,
             Addr::unchecked("admin"),
-            &InstantiateMsg { admin: None, verifier_pubkey: Binary::from(pubkey.as_bytes()), max_proof_ttl: None },
+            &InstantiateMsg {
+                admin: None,
+                verifier_pubkey: Binary::from(pubkey.as_bytes()),
+                max_proof_ttl: None,
+                chain_identity: None,
+                min_kyc_level: None,
+            },
             &[],
             "escrow",
             Some("admin".into()),
@@ -268,7 +332,7 @@ fn escrow_is_separate_per_task() {
 fn admin_can_pause_and_rotate_key() {
     let mut t = setup();
     let id = t.create(2, 100, "c").unwrap();
-    let pause = ExecuteMsg::UpdateConfig { admin: None, verifier_pubkey: None, paused: Some(true), max_proof_ttl: None };
+    let pause = ExecuteMsg::UpdateConfig { admin: None, verifier_pubkey: None, paused: Some(true), max_proof_ttl: None, chain_identity: None, min_kyc_level: None };
     let err = t.app.execute_contract(Addr::unchecked("bob"), t.contract.clone(), &pause, &[]).unwrap_err();
     assert_eq!(err.downcast::<ContractError>().unwrap(), ContractError::Unauthorized);
     t.app.execute_contract(Addr::unchecked("admin"), t.contract.clone(), &pause, &[]).unwrap();
@@ -276,7 +340,7 @@ fn admin_can_pause_and_rotate_key() {
     // Closing still works while paused so creators can always get their money back.
     t.close("creator", id).unwrap();
 
-    let unpause = ExecuteMsg::UpdateConfig { admin: None, verifier_pubkey: None, paused: Some(false), max_proof_ttl: None };
+    let unpause = ExecuteMsg::UpdateConfig { admin: None, verifier_pubkey: None, paused: Some(false), max_proof_ttl: None, chain_identity: None, min_kyc_level: None };
     t.app.execute_contract(Addr::unchecked("admin"), t.contract.clone(), &unpause, &[]).unwrap();
     let id2 = t.create(2, 100, "c2").unwrap();
     let new_key = SigningKey::from_slice(&Sha256::digest(b"rotated")).unwrap();
@@ -285,6 +349,8 @@ fn admin_can_pause_and_rotate_key() {
         verifier_pubkey: Some(Binary::from(new_key.verifying_key().to_encoded_point(true).as_bytes())),
         paused: None,
         max_proof_ttl: None,
+        chain_identity: None,
+        min_kyc_level: None,
     };
     t.app.execute_contract(Addr::unchecked("admin"), t.contract.clone(), &rotate, &[]).unwrap();
     // Proofs from the old (possibly leaked) key stop working.
@@ -319,9 +385,118 @@ fn node_signed_proof_verifies() {
     let deps = mock_dependencies();
     let env = mock_env();
     assert_eq!((env.block.chain_id.as_str(), env.contract.address.as_str()), (v.chain_id.as_str(), v.contract.as_str()));
-    let cfg = Config { admin: Addr::unchecked("admin"), verifier_pubkey: v.pubkey, paused: false, max_proof_ttl: 600 };
+    let cfg = Config {
+        admin: Addr::unchecked("admin"),
+        verifier_pubkey: v.pubkey,
+        paused: false,
+        max_proof_ttl: 600,
+        chain_identity: false,
+        min_kyc_level: 2,
+    };
     let proof = ClaimProof { did: &v.did, answer_hash: &v.answer_hash, expires: v.expires, signature: &v.signature };
     verify(deps.as_ref(), &env, &cfg, v.task_id, &Addr::unchecked(&v.sender), &proof).unwrap();
     let wrong_sender = verify(deps.as_ref(), &env, &cfg, v.task_id, &Addr::unchecked("bob"), &proof);
     assert_eq!(wrong_sender.unwrap_err(), ContractError::BadSignature);
+}
+
+impl Env {
+    fn update(&mut self, chain_identity: Option<bool>, min_kyc_level: Option<u32>) {
+        let msg = ExecuteMsg::UpdateConfig {
+            admin: None,
+            verifier_pubkey: None,
+            paused: None,
+            max_proof_ttl: None,
+            chain_identity,
+            min_kyc_level,
+        };
+        self.app.execute_contract(Addr::unchecked("admin"), self.contract.clone(), &msg, &[]).unwrap();
+    }
+}
+
+/// With `chain_identity` on, a valid backend proof is not enough: ME Hub must report an active
+/// DID with advanced KYC for the sender, and it must be the DID in the proof. This is what stops
+/// a leaked backend key from paying wallets that have no ME ID. Fails if any of those checks is
+/// skipped, or if the check applies while the flag is off.
+#[test]
+fn chain_identity_requires_matching_active_did() {
+    let mut t = setup();
+    let id = t.create(10, 100, "c").unwrap();
+    // Off (the default, used with testnet development identities): the proof alone is accepted.
+    t.claim("nobody", id, "did:me:nobody").unwrap();
+
+    t.update(Some(true), None);
+    assert_eq!(t.claim("stranger", id, "did:me:stranger").unwrap_err(), ContractError::NoMeId);
+    assert_eq!(t.claim("frozen", id, "did:me:frozen").unwrap_err(), ContractError::NoMeId);
+    assert_eq!(t.claim("basic", id, "did:me:basic").unwrap_err(), ContractError::KycTooLow { required: 2 });
+    // A proof naming someone else's DID (for example forged with a leaked key) is refused.
+    assert_eq!(t.claim("bob", id, "did:me:alice").unwrap_err(), ContractError::DidMismatch);
+    t.claim("alice", id, "did:me:alice").unwrap();
+    assert_eq!(t.balance("alice"), 100);
+    // A bad signature is still refused, whatever the chain says.
+    let exp = t.now() + 300;
+    let wrong = t.sign(id, "bob", "did:me:bob", &hex64("y"), exp);
+    assert_eq!(t.claim_with("bob", id, "did:me:bob", &hex64("x"), exp, wrong).unwrap_err(), ContractError::BadSignature);
+
+    // The level is configurable; 1 lets basic KYC in.
+    t.update(None, Some(1));
+    t.claim("basic", id, "did:me:basic").unwrap();
+    let bad_level = ExecuteMsg::UpdateConfig {
+        admin: None,
+        verifier_pubkey: None,
+        paused: None,
+        max_proof_ttl: None,
+        chain_identity: None,
+        min_kyc_level: Some(0),
+    };
+    assert!(t.app.execute_contract(Addr::unchecked("admin"), t.contract.clone(), &bad_level, &[]).is_err());
+}
+
+#[test]
+fn chain_identity_query() {
+    use crate::identity::ChainDid;
+    let t = setup();
+    let q = |addr: &str| -> Option<ChainDid> {
+        t.app.wrap().query_wasm_smart(&t.contract, &QueryMsg::ChainIdentity { address: addr.into() }).unwrap()
+    };
+    assert_eq!(
+        q("alice"),
+        Some(ChainDid { did: "did:me:alice".into(), status: "DID_STATUS_ACTIVE".into(), kyc_level: 2 })
+    );
+    assert_eq!(q("basic").unwrap().kyc_level, 1);
+    assert_eq!(q("stranger"), None);
+}
+
+#[test]
+fn query_did_request_is_protobuf() {
+    use crate::identity::encode_query_did;
+    let addr = "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz";
+    let mut want = vec![0x0a, addr.len() as u8];
+    want.extend_from_slice(addr.as_bytes());
+    assert_eq!(encode_query_did(addr), want);
+    // Lengths of 128 and more use a two-byte varint.
+    assert_eq!(&encode_query_did(&"a".repeat(130))[..3], &[0x0a, 0x82, 0x01]);
+}
+
+/// The 0.1.0 contract on testnet stored a config without the chain identity fields; migrating
+/// must keep it loadable with the check off. Migrating a different contract is refused.
+#[test]
+fn migrate_from_v010_keeps_config() {
+    use crate::state::{Config, CONFIG};
+    use cosmwasm_std::testing::{mock_dependencies, mock_env};
+    let mut deps = mock_dependencies();
+    cw2::set_contract_version(deps.as_mut().storage, "crates.io:task-escrow", "0.1.0").unwrap();
+    let old = br#"{"admin":"admin","verifier_pubkey":"AicTsd1FkHvoiPZaj+Za1KZX3mGL3vAmfqxuUl3ueGGq","paused":false,"max_proof_ttl":600}"#;
+    deps.as_mut().storage.set(b"config", old);
+    migrate(deps.as_mut(), mock_env(), crate::msg::MigrateMsg {}).unwrap();
+    let cfg: Config = CONFIG.load(deps.as_ref().storage).unwrap();
+    assert!(!cfg.chain_identity);
+    assert_eq!((cfg.min_kyc_level, cfg.max_proof_ttl), (2, 600));
+    assert_eq!(cw2::get_contract_version(deps.as_ref().storage).unwrap().version, env!("CARGO_PKG_VERSION"));
+
+    let mut other = mock_dependencies();
+    cw2::set_contract_version(other.as_mut().storage, "crates.io:cw20-base", "1.0.0").unwrap();
+    assert_eq!(
+        migrate(other.as_mut(), mock_env(), crate::msg::MigrateMsg {}).unwrap_err(),
+        ContractError::WrongContract("crates.io:cw20-base".into())
+    );
 }

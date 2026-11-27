@@ -1,13 +1,13 @@
 {
- "when": "2026-11-22T04:06:27.072Z",
+ "when": "2026-11-27T08:17:16.828Z",
  "contract": "me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk",
- "task_id": 2,
- "create_tx": "503D9A19D6D0CBE6D5969401B4A917F01AE63B34C297F56179A0D7A126382644",
+ "task_id": 3,
+ "create_tx": "62CB86FB2451697020F7D019C027DBE51CA21FBD3389265D74EF13A04EE1824F",
  "claim_txs": [
-  "EE92BE96DA4FA7C1860BB3A1303F5AD4B7883F883D9A77B00728DBD18C296BF7",
-  "FE5BC42678FB5F05D21D507E6EDD6D96894AA0C288D648F0ACA839707030B61A"
+  "C32209E76A69A1FBDBEF08284459C1781D5903313D165CC04041BE4585578A09",
+  "AFA64B70245F39B2EF2D76B56A369DAB1A1771E93E59335E8D55E22928437B7E"
  ],
- "close_tx": "A96AD30E7C9575F55C0F14D64AFDA0C4D810414970EB7AB25BB4A204307E5478",
+ "close_tx": "2F160886A3C48589691F68A06969AE3BAE8CD23AE4E12FFC154642C3CDC776BE",
  "results": [
   {
    "step": "server key matches the contract verifier key",
@@ -20,18 +20,18 @@
    "step": "agent paid 0.03 MEC into escrow via MCP and got a task",
    "ok": true,
    "detail": {
-    "task_id": 2,
-    "share_url": "http://localhost:8799/#/task/2",
+    "task_id": 3,
+    "share_url": "http://localhost:8799/#/task/3",
     "paid": "0.03 MEC",
-    "tx": "503D9A19D6D0CBE6D5969401B4A917F01AE63B34C297F56179A0D7A126382644",
-    "budget_remaining": "0.44 MEC",
+    "tx": "62CB86FB2451697020F7D019C027DBE51CA21FBD3389265D74EF13A04EE1824F",
+    "budget_remaining": "0.41 MEC",
     "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz"
    }
   },
   {
    "step": "agent refuses a task over its budget",
    "ok": true,
-   "detail": "Error: over budget: needs 1 MEC, remaining 0.44 MEC of 0.5 MEC"
+   "detail": "Error: over budget: needs 1 MEC, remaining 0.41 MEC of 0.5 MEC"
   },
   {
    "step": "wallet without ME ID is refused",
@@ -50,7 +50,7 @@
    "step": "Alice claims with ME Pass-style contract execute",
    "ok": true,
    "detail": {
-    "tx": "EE92BE96DA4FA7C1860BB3A1303F5AD4B7883F883D9A77B00728DBD18C296BF7"
+    "tx": "C32209E76A69A1FBDBEF08284459C1781D5903313D165CC04041BE4585578A09"
    }
   },
   {
@@ -86,23 +86,40 @@
    }
   },
   {
+   "step": "contract reads a real testnet ME ID through the wasm DID query",
+   "ok": true,
+   "detail": {
+    "seen": {
+     "did": "0000000000001",
+     "status": "DID_STATUS_ACTIVE",
+     "kyc_level": 2
+    },
+    "none": null
+   }
+  },
+  {
+   "step": "with chain_identity on, a valid backend proof without a real ME ID is refused on chain",
+   "ok": true,
+   "detail": "Error: Query failed with (6): rpc error: code = Unknown desc = failed to execute message; message index: 0: sender has no active ME ID on chain: execute wasm co"
+  },
+  {
    "step": "low-quality answer is still paid (reward minus gas)",
    "ok": true,
    "detail": {
-    "delta": "956271",
-    "tx": "FE5BC42678FB5F05D21D507E6EDD6D96894AA0C288D648F0ACA839707030B61A"
+    "delta": "957628",
+    "tx": "AFA64B70245F39B2EF2D76B56A369DAB1A1771E93E59335E8D55E22928437B7E"
    }
   },
   {
    "step": "status shows 2 of 3 answers",
    "ok": true,
    "detail": {
-    "task_id": 2,
+    "task_id": 3,
     "title": "E2E: ME Pass friction",
     "answers": 2,
     "slots": 3,
     "status": "open",
-    "deadline": "2026-11-23T04:06:01.000Z",
+    "deadline": "2026-11-28T08:16:43.000Z",
     "reward_per_answer": "0.01 MEC"
    }
   },
@@ -120,8 +137,8 @@
    "step": "close refunds the unused 0.01 MEC",
    "ok": true,
    "detail": {
-    "task_id": 2,
-    "tx": "A96AD30E7C9575F55C0F14D64AFDA0C4D810414970EB7AB25BB4A204307E5478",
+    "task_id": 3,
+    "tx": "2F160886A3C48589691F68A06969AE3BAE8CD23AE4E12FFC154642C3CDC776BE",
     "refunded": "0.01 MEC"
    }
   },
@@ -129,13 +146,13 @@
    "step": "agent net spend = 2 rewards + gas",
    "ok": true,
    "detail": {
-    "spent": "2012444",
+    "spent": "2054241",
     "budget": {
      "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz",
-     "wallet_balance": "1.86550679 MEC",
+     "wallet_balance": "1.85998109 MEC",
      "budget_cap": "0.5 MEC",
-     "spent": "0.06 MEC",
-     "remaining": "0.44 MEC"
+     "spent": "0.09 MEC",
+     "remaining": "0.41 MEC"
     }
    }
   }

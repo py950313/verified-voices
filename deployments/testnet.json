@@ -1,11 +1,22 @@
 {
  "network": "testnet",
  "chain_id": "mechain_400-1",
- "code_id": 26,
- "store_tx": "D9E1D39A25FE4B6C0E854E1E081C64B87E13257607C3D94C894520EAB901D3B2",
+ "code_id": 50,
+ "store_tx": "2941EFF1C5B47302D7A1AC3544337FE44AAB5A88AC2CC6810BC421D197F50E86",
  "contract": "me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk",
  "instantiate_tx": "E6711416F806AAFB055E68B766EA5F89DED400E68E7C0AF3311DD6A622A3090B",
  "admin": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz",
  "verifier_pubkey": "AicTsd1FkHvoiPZaj+Za1KZX3mGL3vAmfqxuUl3ueGGq",
- "deployed_at": "2026-11-22T04:04:46.036Z"
+ "deployed_at": "2026-11-22T04:04:46.036Z",
+ "migrate_tx": "B0013CC19879272EF854F921141E791884126F2A79710AEF2D57B361E701B3DC",
+ "previous_code_id": 26,
+ "migrated_at": "2026-11-27T08:16:15.429Z",
+ "contract_config": {
+  "admin": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz",
+  "verifier_pubkey": "AicTsd1FkHvoiPZaj+Za1KZX3mGL3vAmfqxuUl3ueGGq",
+  "paused": false,
+  "max_proof_ttl": 600,
+  "chain_identity": false,
+  "min_kyc_level": 2
+ }
 }

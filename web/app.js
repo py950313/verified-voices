@@ -42,6 +42,17 @@ const T = {
     'results.all': 'All answers', 'results.none': 'Not enough answers yet to show a breakdown without identifying anyone (minimum {n}).',
     'results.other': 'Other countries', 'results.unlabelled': 'No country on record', 'results.low': 'low quality',
     'agents.title': 'For AI agents',
+    'nav.evidence': 'On-chain record',
+    'consent.ai': 'If the task creator asks for an AI summary, text answers have contact details and ID numbers removed and are then processed by an AI service (Anthropic, USA) to produce the summary. They are not used to train models.',
+    'chainid.on': 'The contract checks every respondent\'s ME ID on ME Hub itself before paying.',
+    'chainid.off': 'ME IDs are checked by the backend, which signs each claim; the contract verifies that signature.',
+    'ai.title': 'AI summary of text answers', 'ai.make': 'Summarise with AI', 'ai.making': 'Summarising…',
+    'ai.overall': 'Across all answers', 'ai.mentions': 'answers', 'ai.cached': 'Saved summary of {n} answers',
+    'ai.note': 'Made from de-identified text of groups shown above. Check against the answers before acting on it.',
+    'ev.title': 'On-chain record', 'ev.lead': 'Everything below is read from ME Hub, not from our database.',
+    'ev.contract': 'Contract', 'ev.tasks': 'Tasks', 'ev.claims': 'Paid answers (claims)', 'ev.txs': 'Recent transactions',
+    'ev.task': 'Task', 'ev.status': 'Status', 'ev.answers': 'Answers', 'ev.reward': 'Reward', 'ev.action': 'Action', 'ev.time': 'Time', 'ev.tx': 'Transaction',
+    'home.evidence': 'See the on-chain record',
   },
   zh: {
     'nav.create': '建立任務', 'nav.agents': '給 AI agent',
@@ -83,6 +94,17 @@ const T = {
     'results.all': '全部答案', 'results.none': '答案還不夠多，無法在不暴露個人的情況下顯示分組（至少 {n} 份）。',
     'results.other': '其他國家', 'results.unlabelled': '未標示國家', 'results.low': '低品質',
     'agents.title': '給 AI agent',
+    'nav.evidence': '鏈上紀錄',
+    'consent.ai': '如果出題方要求 AI 摘要，文字答案會先移除聯絡方式與證號，再交給 AI 服務（Anthropic，美國）整理成摘要，不會用來訓練模型。',
+    'chainid.on': '合約在發放報酬前，會自己到 ME Hub 查核每位作答者的 ME ID。',
+    'chainid.off': 'ME ID 由後端查核並簽署證明，合約驗證這份簽章。',
+    'ai.title': 'AI 整理文字答案', 'ai.make': '用 AI 整理', 'ai.making': '整理中…',
+    'ai.overall': '全部答案', 'ai.mentions': '份提到', 'ai.cached': '已儲存的摘要（{n} 份答案）',
+    'ai.note': '只用上方已顯示分組的去識別化文字整理。採取行動前請對照原始答案。',
+    'ev.title': '鏈上紀錄', 'ev.lead': '以下資料都直接從 ME Hub 讀取，不是來自我們的資料庫。',
+    'ev.contract': '合約', 'ev.tasks': '任務數', 'ev.claims': '已發放報酬的答案（領取）', 'ev.txs': '最近的交易',
+    'ev.task': '任務', 'ev.status': '狀態', 'ev.answers': '答案', 'ev.reward': '報酬', 'ev.action': '動作', 'ev.time': '時間', 'ev.tx': '交易',
+    'home.evidence': '查看鏈上紀錄',
   },
 };
 
@@ -170,7 +192,57 @@ async function home() {
       h('div', { class: 'card' }, h('div', { class: 'stat' }, s.verified_answers ?? 0), t('stat.answers')),
       h('div', { class: 'card' }, h('div', { class: 'stat' }, s.countries ?? 0), t('stat.countries'))),
     h('p', { class: 'muted' }, 'Contract: ', h('span', { class: 'mono' }, s.contract || '-'), ` (${s.network})`),
+    msg(info?.chainIdentity ? 'ok' : '', t(info?.chainIdentity ? 'chainid.on' : 'chainid.off')),
+    h('p', {}, h('a', { href: '#/evidence' }, t('home.evidence'))),
   );
+}
+
+const explorerLink = (base, kind, value, label = value) =>
+  base ? h('a', { href: `${base}/${kind}/${value}`, target: '_blank', rel: 'noopener', class: 'mono' }, label) : h('span', { class: 'mono' }, label);
+
+async function evidencePage() {
+  const e = (await api('/api/evidence')).body;
+  const short = (x) => `${x.slice(0, 10)}…${x.slice(-6)}`;
+  mount(
+    h('h1', {}, t('ev.title')),
+    h('p', {}, t('ev.lead')),
+    h('div', { class: 'grid' },
+      h('div', { class: 'card' }, h('div', { class: 'stat' }, e.tasks?.length ?? 0), t('ev.tasks')),
+      h('div', { class: 'card' }, h('div', { class: 'stat' }, e.claims_on_chain ?? 0), t('ev.claims')),
+      h('div', { class: 'card' }, h('div', { class: 'muted' }, e.chain_id), h('strong', {}, e.network))),
+    h('p', {}, `${t('ev.contract')}: `, explorerLink(e.explorer, 'accountDetails', e.contract || '-')),
+    msg(e.chain_identity ? 'ok' : '', t(e.chain_identity ? 'chainid.on' : 'chainid.off')),
+    e.tasks?.length ? h('table', { class: 'ev' },
+      h('tr', {}, [t('ev.task'), t('ev.status'), t('ev.answers'), t('ev.reward'), t('deadline')].map((x) => h('th', {}, x))),
+      e.tasks.map((x) => h('tr', {}, h('td', {}, `#${x.id}`), h('td', {}, x.status), h('td', {}, `${x.claimed} / ${x.slots}`), h('td', {}, fmtMec(x.reward_per_slot_umec)), h('td', {}, fmtTime(x.deadline))))) : null,
+    h('h2', {}, t('ev.txs')),
+    e.recent_txs?.length ? h('table', { class: 'ev' },
+      h('tr', {}, [t('ev.time'), t('ev.action'), t('ev.task'), t('ev.tx')].map((x) => h('th', {}, x))),
+      e.recent_txs.map((x) => h('tr', {}, h('td', {}, x.time ? new Date(x.time).toLocaleString(lang === 'zh' ? 'zh-TW' : 'en-GB') : '-'), h('td', {}, x.action), h('td', {}, x.task_id ? `#${x.task_id}` : ''), h('td', {}, explorerLink(e.explorer, 'transactions', x.hash, short(x.hash)))))) : h('p', { class: 'muted' }, '-'),
+  );
+}
+
+function summaryCard(id, token, excludeLow) {
+  const box = h('div', { class: 'card' });
+  const issues = (list) => h('ol', {}, list.map((x) => h('li', {}, h('strong', {}, x.issue), ` (${x.mentions} ${t('ai.mentions')})`, h('div', { class: 'muted' }, x.example))));
+  const run = async () => {
+    btn.disabled = true;
+    btn.textContent = t('ai.making');
+    const r = await api(`/api/tasks/${id}/summary?exclude_low=${excludeLow ? 1 : 0}&lang=${lang}`, { method: 'POST', headers: { 'x-task-token': token }, body: '{}' });
+    if (r.status !== 200) { btn.replaceWith(msg('bad', r.body.error || 'error')); return; }
+    const s = r.body.summary;
+    const parts = [
+      h('h2', {}, t('ai.title')),
+      s.overall?.length ? [h('h3', {}, t('ai.overall')), issues(s.overall)] : null,
+      (s.by_group || []).filter((g) => g.issues?.length && g.group !== 'all').map((g) => [h('h3', {}, regionName(g.group)), issues(g.issues)]),
+      s.note ? h('p', { class: 'muted' }, s.note) : null,
+      h('p', { class: 'muted' }, `${t('ai.note')} ${r.body.model}${r.body.cached ? ' · ' + t('ai.cached', { n: r.body.answers }) : ''}`),
+    ];
+    box.replaceChildren(...parts.flat(Infinity).filter(Boolean));
+  };
+  const btn = h('button', { class: 'secondary', onclick: run }, t('ai.make'));
+  box.append(h('h2', {}, t('ai.title')), btn);
+  return box;
 }
 
 async function taskPage(id) {
@@ -208,7 +280,9 @@ function answerForm(task, address) {
   }
   const consent = h('input', { type: 'checkbox', required: true });
   form.append(
-    h('div', { class: 'consent card' }, h('strong', {}, t('consent.title')), h('ul', {}, t('consent.body').map((x) => h('li', {}, x))), h('label', { class: 'opt' }, consent, t('consent.agree'))),
+    h('div', { class: 'consent card' }, h('strong', {}, t('consent.title')),
+      h('ul', {}, [...t('consent.body'), ...(info?.aiSummary ? [t('consent.ai')] : [])].map((x) => h('li', {}, x))),
+      h('label', { class: 'opt' }, consent, t('consent.agree'))),
     h('button', { type: 'submit' }, t('submit')), status,
   );
   form.addEventListener('submit', async (ev) => {
@@ -326,6 +400,7 @@ async function resultsPage(id, token, excludeLow = false) {
     h('p', { class: 'muted' }, `${d.total} / ${d.chain.slots} · ${d.lowQuality} ${t('results.low')} · ${d.chain.status} · escrow ${fmtMec(d.chain.escrow)}`),
     h('label', { class: 'opt' }, toggle, t('results.exclude')),
     d.overall ? groupView(d.overall) : msg('warn', t('results.none', { n: d.minGroup })),
+    info?.aiSummary && d.overall && d.questions.some((q) => q.type === 'text') ? summaryCard(id, token, excludeLow) : null,
     d.groups.length ? h('h2', {}, t('results.byCountry')) : null,
     d.groups.map(groupView),
     d.suppressed ? h('p', { class: 'muted' }, `${d.suppressed} ${t('results.suppressed', { n: d.minGroup })}`) : null,
@@ -368,6 +443,7 @@ async function route() {
     if ((m = path.match(/^\/results\/(\d+)$/))) return await resultsPage(m[1], params.get('token') || '');
     if (path === '/create') return createPage();
     if (path === '/agents') return agentsPage();
+    if (path === '/evidence') return await evidencePage();
     return await home();
   } catch (e) {
     mount(msg('bad', String(e.message || e)));

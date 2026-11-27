@@ -1,0 +1,12 @@
+**/node_modules
+**/.state
+server/data*
+**/*.sqlite*
+**/*PROTOTYPE-wipe-me*
+**/*.key.json
+.env
+.git
+contract
+prototype
+mcp
+deployments

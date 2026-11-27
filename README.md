@@ -7,7 +7,8 @@ opposite problem: careless answers, fake countries and one person with many acco
 Voices puts both on ME Network:
 
 - Only people with an ME ID (advanced KYC) can answer, **one answer per DID**, enforced by the
-  contract.
+  contract. On mainnet the contract also **looks up the respondent's ME ID on ME Hub itself**
+  (wasm DID query, live since the v2.0.18 upgrade) before it pays.
 - The country shown in results is the **ID-document country** that the official KYC issuer wrote
   on chain; respondents cannot change it.
 - Rewards sit in a CosmWasm escrow on ME Hub and are paid by the contract when a respondent claims.
@@ -17,6 +18,10 @@ Voices puts both on ME Network:
   (kept per DID, so it cannot be shed by switching wallets without a new KYC).
 - An AI agent creates and pays for tasks itself, over HTTP (`402 Payment Required`) or MCP, with
   its own wallet and a hard budget.
+- Free-text answers can be summarised by Claude into "what people in each country get stuck on",
+  from de-identified text of groups that already pass the k-anonymity floor (optional).
+- A public on-chain record page (`#/evidence`) lists the contract's tasks, paid claims and recent
+  transactions, read straight from ME Hub.
 
 What it does **not** claim: that the ID owner is the person typing at that moment. ME ID has no
 live check, and accounts can be lent.
@@ -26,8 +31,9 @@ live check, and accounts can be lent.
 | Path | What |
 |---|---|
 | `contract/` | CosmWasm escrow (Rust, cosmwasm-std 1.5 for wasmd 0.43). Identity checking is isolated in `src/identity.rs` |
-| `server/` | Node 24 backend (TypeScript run directly, SQLite via `node:sqlite`, no dependencies): 402 orders, ME ID lookup, quality checks, signed claim proofs, k-anonymous results |
-| `web/` | Web app (plain ES modules): create and pay, answer and claim with the ME Pass extension, results |
+| `server/` | Node 24 backend (TypeScript run directly, SQLite via `node:sqlite`; one dependency, the Anthropic SDK, used only for optional AI summaries): 402 orders, ME ID lookup, quality checks, signed claim proofs, k-anonymous results, on-chain record |
+| `web/` | Web app (plain ES modules): create and pay, answer and claim with the ME Pass extension, results, on-chain record |
+| `Dockerfile` | Backend + web image for any container host; `/data` must be a persistent volume |
 | `mcp/` | MCP server for agents: `create_task`, `get_task_status`, `get_results`, `close_task`, `budget_status` |
 | `deployments/` | Deployed contract addresses and the latest testnet end-to-end record |
 | `prototype/` | The 11/08 to 11/11 risk spike (kept for reference) |
@@ -42,10 +48,16 @@ live check, and accounts can be lent.
 3. The respondent signs **one** contract transaction with the proof. The contract checks the
    signature, that `sender` is the signer (which also proves address ownership, since ME Pass has
    no message signing), that the DID has not claimed this task, and pays the reward.
+4. With `chain_identity` on (the mainnet default), the contract also calls ME Hub's wasm Stargate
+   query `/metaearth.did.Query/Did` for the sender and requires an active DID, KYC level 2 or
+   higher, and that DID to be the one in the proof. A leaked backend key alone can then no longer
+   pay wallets without a real ME ID. The query is public too:
+   `{"chain_identity":{"address":"me1..."}}` returns `{did, status, kyc_level}` or `null`.
 
-When ME Hub's wasm DID query (me-hub `6ef90e3`) is live on mainnet, `identity.rs` can query the DID
-on chain instead; nothing else in the contract changes. Testnet runs it already; mainnet is still
-on `99b3e42` as of 2026-11-22.
+The wasm DID query (me-hub `6ef90e3`) is live on both networks: mainnet runs `1e9eff8a`
+(v2.0.18, 2026-11-17) and testnet `4826eefb`. The testnet end-to-end run checks it against a real
+testnet ME ID. Testnet keeps `chain_identity` off so development identities can claim; region
+conditions are still checked by the backend, because the chain query has no country.
 
 ## Agent payment flow
 
@@ -68,6 +80,10 @@ the holder of the secret can turn it into a results token.
 - A consent notice (purpose, recipients including overseas creators, retention, rights) is shown
   before answering. Answers are deleted 90 days after the task deadline.
 - Development identities (for testnet without real ME IDs) are refused at startup on mainnet.
+- AI summaries are off unless `BEACON_AI_SUMMARY=claude`. When on, only text from groups the
+  creator can already see is sent, after removing e-mails, phone and ID numbers, addresses, links
+  and handles; the consent notice says so. Summaries are cached per answer count and deleted with
+  the answers.
 
 ## Run
 
@@ -79,20 +95,44 @@ CARGO_TARGET_DIR=C:/Users/<you>/.cache/beacon-target cargo +1.81.0 build --relea
 
 # backend + web (http://localhost:8788)
 cd server
+npm install
 BEACON_CONTRACT=<address from deployments/testnet.json> node src/main.ts
 npm test
 
 # MCP (see mcp/README.md for the client config)
 cd mcp && npm install && npm test
 node scripts/e2e-testnet.ts      # full flow on testnet with real transactions
+
+# container (mount a volume that holds the secrets.json matching the contract's verifier key)
+docker build -t verified-voices .
+docker run -p 8788:8788 -v vv-data:/data -e BEACON_CONTRACT=<address> verified-voices
 ```
 
-Configuration is by environment variables, listed in `.env.example`.
+Configuration is by environment variables, listed in `.env.example`. The server refuses to start
+if its signing key is not the contract's `verifier_pubkey`, or if the contract checks ME IDs on
+chain while the backend reads them from another network.
 
-## Status (2026-11-22)
+## Deploy
 
-- Testnet contract `me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk` (code 26).
-- Testnet end-to-end: 16/16 checks passed with real transactions through the MCP server
+```
+cd mcp
+node scripts/deploy.ts --network testnet --key <key file> [--migrate]
+node scripts/deploy.ts --new-key ../deployer-mainnet.key.json          # fresh fee-only key
+node scripts/deploy.ts --network mainnet --key ../deployer-mainnet.key.json --admin <your ME Pass address>
+```
+
+Mainnet without `--yes` is a dry run that prints the plan and sends nothing. The deployer only pays
+fees (about 0.01 MEC); `--admin` controls configuration and migrations. The mainnet contract checks
+ME IDs on chain unless `--no-chain-identity` is given. The backend key for mainnet lives in
+`server/data-mainnet` (run the server with `BEACON_NETWORK=mainnet BEACON_DATA_DIR=data-mainnet`).
+
+## Status (2026-11-27)
+
+- Testnet contract `me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk`, migrated
+  in place from code 26 (0.1.0) to code 50 (0.2.0, on-chain ME ID check).
+- Testnet end-to-end: 18/18 checks passed with real transactions through the MCP server, including
+  the contract reading a real testnet ME ID and refusing a valid proof from a wallet without one
   (`deployments/testnet-e2e.json`).
+- Tests: contract 11, backend 13, MCP 4.
 - Not yet done: mainnet deployment, a public HTTPS host, the ME Pass extension flow tested by a
-  person, AI summaries of free text, mobile (ME Pass Mini App).
+  person, a live AI summary run (needs an Anthropic API key), mobile (ME Pass Mini App).

@@ -10,8 +10,8 @@ use crate::error::ContractError;
 use crate::identity::{self, is_hex64, ClaimProof};
 use crate::msg::{ClaimEntry, ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg};
 use crate::state::{
-    Claim, Config, Task, TaskStatus, CLAIMED_BY_ADDR, CLAIMS, CONFIG, DENOM, NEXT_TASK_ID, TASKS,
-    TASK_BY_COMMIT,
+    default_min_kyc, Claim, Config, Task, TaskStatus, CLAIMED_BY_ADDR, CLAIMS, CONFIG, DENOM,
+    NEXT_TASK_ID, TASKS, TASK_BY_COMMIT,
 };
 
 const CONTRACT_NAME: &str = "crates.io:task-escrow";
@@ -32,6 +32,13 @@ fn check_pubkey(pk: &Binary) -> Result<(), ContractError> {
 fn check_ttl(ttl: u64) -> Result<(), ContractError> {
     if ttl == 0 || ttl > MAX_TTL {
         return Err(ContractError::Invalid("max_proof_ttl".into()));
+    }
+    Ok(())
+}
+
+fn check_kyc(level: u32) -> Result<(), ContractError> {
+    if !(1..=5).contains(&level) {
+        return Err(ContractError::Invalid("min_kyc_level must be 1..=5".into()));
     }
     Ok(())
 }
@@ -58,6 +65,9 @@ pub fn instantiate(
     };
     let ttl = msg.max_proof_ttl.unwrap_or(600);
     check_ttl(ttl)?;
+    let min_kyc_level = msg.min_kyc_level.unwrap_or_else(default_min_kyc);
+    check_kyc(min_kyc_level)?;
+    let chain_identity = msg.chain_identity.unwrap_or(false);
     CONFIG.save(
         deps.storage,
         &Config {
@@ -65,12 +75,15 @@ pub fn instantiate(
             verifier_pubkey: msg.verifier_pubkey,
             paused: false,
             max_proof_ttl: ttl,
+            chain_identity,
+            min_kyc_level,
         },
     )?;
     NEXT_TASK_ID.save(deps.storage, &1)?;
     Ok(Response::new()
         .add_attribute("action", "instantiate")
-        .add_attribute("admin", admin))
+        .add_attribute("admin", admin)
+        .add_attribute("chain_identity", chain_identity.to_string()))
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -109,6 +122,8 @@ pub fn execute(
             verifier_pubkey,
             paused,
             max_proof_ttl,
+            chain_identity,
+            min_kyc_level,
         } => {
             let mut cfg = CONFIG.load(deps.storage)?;
             if info.sender != cfg.admin {
@@ -128,6 +143,13 @@ pub fn execute(
             if let Some(t) = max_proof_ttl {
                 check_ttl(t)?;
                 cfg.max_proof_ttl = t;
+            }
+            if let Some(c) = chain_identity {
+                cfg.chain_identity = c;
+            }
+            if let Some(k) = min_kyc_level {
+                check_kyc(k)?;
+                cfg.min_kyc_level = k;
             }
             CONFIG.save(deps.storage, &cfg)?;
             Ok(Response::new().add_attribute("action", "update_config"))
@@ -332,11 +354,25 @@ pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> StdResult<Binary> {
                 .collect();
             to_json_binary(&claims?)
         }
+        QueryMsg::ChainIdentity { address } => {
+            let addr = deps.api.addr_validate(&address)?;
+            to_json_binary(&identity::chain_did(deps, &addr))
+        }
     }
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(deps: DepsMut, _env: Env, _msg: MigrateMsg) -> Result<Response, ContractError> {
+    let old = cw2::get_contract_version(deps.storage)?;
+    if old.contract != CONTRACT_NAME {
+        return Err(ContractError::WrongContract(old.contract));
+    }
+    // Configs stored before 0.2.0 load with chain_identity = false and min_kyc_level = 2.
+    let cfg = CONFIG.load(deps.storage)?;
+    CONFIG.save(deps.storage, &cfg)?;
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
-    Ok(Response::new().add_attribute("action", "migrate"))
+    Ok(Response::new()
+        .add_attribute("action", "migrate")
+        .add_attribute("from_version", old.version)
+        .add_attribute("to_version", CONTRACT_VERSION))
 }

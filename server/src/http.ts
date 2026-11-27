@@ -66,7 +66,14 @@ async function readJson(req: http.IncomingMessage): Promise<Record<string, unkno
 }
 
 function serveStatic(webDir: string, urlPath: string, res: http.ServerResponse) {
-  const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.slice(1));
+  let rel: string;
+  try {
+    rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath.slice(1));
+  } catch {
+    // Malformed percent-encoding is the client's mistake, not an upstream failure.
+    res.writeHead(400).end('bad request');
+    return;
+  }
   const file = path.resolve(webDir, rel);
   if (!file.startsWith(path.resolve(webDir) + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
     res.writeHead(404).end('not found');

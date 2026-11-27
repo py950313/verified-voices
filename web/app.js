@@ -28,6 +28,7 @@ const T = {
     'claimed': 'Done. Your answer is recorded on chain.',
     'deny.no_me_id': 'This address has no ME ID. Only ME ID verified people can answer.',
     'deny.kyc_level_too_low': 'This task needs advanced ME ID verification.',
+    'deny.dev_identity_not_on_chain': 'This is a demo identity. The contract now checks ME IDs on chain, so only real ME IDs can answer.',
     'deny.region_not_allowed': 'This task is limited to other countries.',
     'deny.credit_too_low': 'Your credit score is below what this task requires.',
     'deny.already_claimed': 'This ME ID has already answered this task.',
@@ -49,6 +50,7 @@ const T = {
     'ai.title': 'AI summary of text answers', 'ai.make': 'Summarise with AI', 'ai.making': 'Summarising…',
     'ai.overall': 'Across all answers', 'ai.mentions': 'answers', 'ai.cached': 'Saved summary of {n} answers',
     'ai.note': 'Made from de-identified text of groups shown above. Check against the answers before acting on it.',
+    'ai.skipped': '{n} answers were given before the AI notice was shown and are not included.', 'ai.retry': 'Try again',
     'ev.title': 'On-chain record', 'ev.lead': 'Everything below is read from ME Hub, not from our database.',
     'ev.contract': 'Contract', 'ev.tasks': 'Tasks', 'ev.claims': 'Paid answers (claims)', 'ev.txs': 'Recent transactions',
     'ev.task': 'Task', 'ev.status': 'Status', 'ev.answers': 'Answers', 'ev.reward': 'Reward', 'ev.action': 'Action', 'ev.time': 'Time', 'ev.tx': 'Transaction',
@@ -81,6 +83,7 @@ const T = {
     'claimed': '完成，你的作答已記錄在鏈上。',
     'deny.no_me_id': '這個地址沒有 ME ID，只有通過 ME ID 驗證的人能作答。',
     'deny.kyc_level_too_low': '這個任務需要 ME ID 進階認證。',
+    'deny.dev_identity_not_on_chain': '這是示範身分。合約目前會在鏈上查核 ME ID，只有真實的 ME ID 能作答。',
     'deny.region_not_allowed': '這個任務限定其他國家的證件。',
     'deny.credit_too_low': '你的信用分數低於這個任務的門檻。',
     'deny.already_claimed': '這個 ME ID 已經答過這個任務。',
@@ -102,6 +105,7 @@ const T = {
     'ai.title': 'AI 整理文字答案', 'ai.make': '用 AI 整理', 'ai.making': '整理中…',
     'ai.overall': '全部答案', 'ai.mentions': '份提到', 'ai.cached': '已儲存的摘要（{n} 份答案）',
     'ai.note': '只用上方已顯示分組的去識別化文字整理。採取行動前請對照原始答案。',
+    'ai.skipped': '有 {n} 份答案是在顯示 AI 告知之前作答的，沒有納入。', 'ai.retry': '再試一次',
     'ev.title': '鏈上紀錄', 'ev.lead': '以下資料都直接從 ME Hub 讀取，不是來自我們的資料庫。',
     'ev.contract': '合約', 'ev.tasks': '任務數', 'ev.claims': '已發放報酬的答案（領取）', 'ev.txs': '最近的交易',
     'ev.task': '任務', 'ev.status': '狀態', 'ev.answers': '答案', 'ev.reward': '報酬', 'ev.action': '動作', 'ev.time': '時間', 'ev.tx': '交易',
@@ -232,23 +236,34 @@ async function evidencePage() {
 function summaryCard(id, token, excludeLow) {
   const box = h('div', { class: 'card' });
   const issues = (list) => h('ol', {}, list.map((x) => h('li', {}, h('strong', {}, x.issue), ` (${x.mentions} ${t('ai.mentions')})`, h('div', { class: 'muted' }, x.example))));
+  const failed = h('div', {});
+  const skipped = (n) => (n > 0 ? h('p', { class: 'muted' }, t('ai.skipped', { n })) : null);
   const run = async () => {
     btn.disabled = true;
     btn.textContent = t('ai.making');
-    const r = await api(`/api/tasks/${id}/summary?exclude_low=${excludeLow ? 1 : 0}&lang=${lang}`, { method: 'POST', headers: { 'x-task-token': token }, body: '{}' });
-    if (r.status !== 200) { btn.replaceWith(msg('bad', r.body.error || 'error')); return; }
+    failed.replaceChildren();
+    // A failed call (model error, rate limit, network) leaves the button usable for another try.
+    const r = await api(`/api/tasks/${id}/summary?exclude_low=${excludeLow ? 1 : 0}&lang=${lang}`, { method: 'POST', headers: { 'x-task-token': token }, body: '{}' })
+      .catch((e) => ({ status: 0, body: { error: String(e.message || e) } }));
+    if (r.status !== 200) {
+      failed.replaceChildren(...[msg('bad', r.body.error || 'error'), skipped(r.body.answers_without_ai_notice)].filter(Boolean));
+      btn.disabled = false;
+      btn.textContent = t('ai.retry');
+      return;
+    }
     const s = r.body.summary;
     const parts = [
       h('h2', {}, t('ai.title')),
       s.overall?.length ? [h('h3', {}, t('ai.overall')), issues(s.overall)] : null,
       (s.by_group || []).filter((g) => g.issues?.length && g.group !== 'all').map((g) => [h('h3', {}, regionName(g.group)), issues(g.issues)]),
       s.note ? h('p', { class: 'muted' }, s.note) : null,
+      skipped(r.body.answers_without_ai_notice),
       h('p', { class: 'muted' }, `${t('ai.note')} ${r.body.model}${r.body.cached ? ' · ' + t('ai.cached', { n: r.body.answers }) : ''}`),
     ];
     box.replaceChildren(...parts.flat(Infinity).filter(Boolean));
   };
   const btn = h('button', { class: 'secondary', onclick: run }, t('ai.make'));
-  box.append(h('h2', {}, t('ai.title')), btn);
+  box.append(h('h2', {}, t('ai.title')), btn, failed);
   return box;
 }
 
@@ -286,9 +301,11 @@ function answerForm(task, address) {
     form.append(box);
   }
   const consent = h('input', { type: 'checkbox', required: true });
+  // Sent with the answer so the backend knows this respondent saw the AI line of the notice.
+  const aiNotice = !!info?.aiSummary;
   form.append(
     h('div', { class: 'consent card' }, h('strong', {}, t('consent.title')),
-      h('ul', {}, [...t('consent.body'), ...(info?.aiSummary ? [t('consent.ai')] : [])].map((x) => h('li', {}, x))),
+      h('ul', {}, [...t('consent.body'), ...(aiNotice ? [t('consent.ai')] : [])].map((x) => h('li', {}, x))),
       h('label', { class: 'opt' }, consent, t('consent.agree'))),
     h('button', { type: 'submit' }, t('submit')), status,
   );
@@ -300,7 +317,7 @@ function answerForm(task, address) {
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     Object.values(qEls).forEach((e) => e.classList.remove('flag'));
-    const r = await api(`/api/tasks/${task.task_id}/submit`, { method: 'POST', body: JSON.stringify({ address, answers, consent: consent.checked }) });
+    const r = await api(`/api/tasks/${task.task_id}/submit`, { method: 'POST', body: JSON.stringify({ address, answers, consent: consent.checked, ai_notice: aiNotice }) });
     if (r.status === 422 && r.body.retry) {
       r.body.problems.forEach((p) => qEls[p]?.classList.add('flag'));
       status.replaceChildren(msg('warn', t('retry')));

@@ -5,7 +5,7 @@
 // Fails if: a payment can be redeemed without the secret or twice, a mismatching on-chain task is
 // accepted, credit can be lowered without a claim, or a small country group is shown on its own.
 // Passing does NOT prove the real contract accepts these proofs; see contract tests and
-// test/vector.test.ts for the shared payload format.
+// test/make-vector.ts (which writes the vector the contract test checks) for the shared payload format.
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -13,13 +13,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { assertSafe, loadConfig, type Config } from '../src/config.ts';
-import type { Chain, ChainTask, Identity } from '../src/chain.ts';
+import { restChain, type Chain, type ChainTask, type Identity } from '../src/chain.ts';
 import { loadSecrets, proofPayload } from '../src/crypto.ts';
 import { Store } from '../src/db.ts';
 import { clientKey, rateLimiter } from '../src/http.ts';
 import { HttpError, service } from '../src/service.ts';
 import { InputError, parseTaskDef, publicDef } from '../src/task.ts';
-import { deidentify, type Summarizer, type SummaryInput } from '../src/summary.ts';
+import { deidentify, MAX_ANSWER_CHARS, MAX_ANSWERS_PER_GROUP, summaryInput, type Summarizer, type SummaryInput } from '../src/summary.ts';
+import { DatabaseSync } from 'node:sqlite';
 
 const CONTRACT = 'me1contractxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 const addr = (n: number) => 'me1' + String(n).padStart(38, 'q').replace(/[^02-9ac-hj-np-z]/g, 'q');
@@ -41,12 +42,13 @@ function fakeChain(identities: Record<string, Identity>) {
   const tasks = new Map<number, ChainTask>();
   const claims = new Map<number, Map<string, { address: string; answer_hash: string; at: number }>>();
   let next = 1;
+  const config = { admin: addr(999), paused: false, chain_identity: true, min_kyc_level: 2 };
   const chain: Chain = {
     async chainId() { return 'mechain_400-1'; },
     async identity(a) { return identities[a] ?? null; },
     async query<T>(msg: any): Promise<T> {
       if (msg.task) { const t = tasks.get(msg.task.task_id); if (!t) throw new Error('not found'); return t as T; }
-      if (msg.config) return { admin: addr(999), paused: false, chain_identity: true, min_kyc_level: 2 } as T;
+      if (msg.config) return { ...config } as T;
       if (msg.tasks) return [...tasks.values()].filter((t) => t.id > (msg.tasks.start_after ?? 0)).slice(0, msg.tasks.limit ?? 30) as T;
       if (msg.task_by_commit) return ([...tasks.values()].find((t) => t.order_commit === msg.task_by_commit.order_commit) ?? null) as T;
       if (msg.claimed) return (claims.get(msg.claimed.task_id)?.get(msg.claimed.did) ?? null) as T;
@@ -59,6 +61,7 @@ function fakeChain(identities: Record<string, Identity>) {
   };
   return {
     chain,
+    config,
     pay(m: any, creator = addr(900)) {
       const id = next++;
       tasks.set(id, { id, creator, order_commit: m.order_commit, meta_hash: m.meta_hash, slots: m.slots, claimed: 0, reward_per_slot: m.reward_per_slot, escrow: '0', deadline: m.deadline, created_at: 0, status: 'open', refunded: '0' });
@@ -236,7 +239,7 @@ test('AI summary: off by default, token, floor, de-identified input, cached per 
   const s = setup(ids, { aiSummary: { model: 'test-model' } }, summarizer);
   const { id, token } = await paidTask(s, 20);
   const answer = async (i: number, stuck: string) => {
-    const r: any = await s.svc.submit(id, { address: addr(i + 1), answers: { ...GOOD, stuck }, consent: true });
+    const r: any = await s.svc.submit(id, { address: addr(i + 1), answers: { ...GOOD, stuck }, consent: true, ai_notice: true });
     s.fake.claim(id, addr(i + 1), r.msg.claim);
   };
   await answer(0, 'Bridge failed. Mail me at a.b@mail.co or +886 912 345 678');
@@ -297,7 +300,155 @@ test('rate limiter allows the limit per window and reports the wait; client key 
   t = 60_000;
   assert.equal(hit('a'), 0, 'new window');
   const req = (xff: string | undefined) => ({ headers: xff ? { 'x-forwarded-for': xff } : {}, socket: { remoteAddress: '10.0.0.1' } }) as any;
-  assert.equal(clientKey(req('6.6.6.6, 203.0.113.9'), true), '203.0.113.9', 'last entry is the one the proxy added');
-  assert.equal(clientKey(req('6.6.6.6'), false), '10.0.0.1', 'header ignored without a trusted proxy');
-  assert.equal(clientKey(req(undefined), true), '10.0.0.1');
+  assert.equal(clientKey(req('6.6.6.6, 203.0.113.9'), 1), '203.0.113.9', 'last entry is the one the proxy added');
+  assert.equal(clientKey(req('6.6.6.6'), 0), '10.0.0.1', 'header ignored without a trusted proxy');
+  assert.equal(clientKey(req(undefined), 1), '10.0.0.1');
+  // CDN in front of the host's proxy: the last entry is the CDN node, shared by many visitors.
+  assert.equal(clientKey(req('6.6.6.6, 198.51.100.7, 172.70.0.1'), 2), '198.51.100.7', 'second from the end with two proxies');
+  assert.equal(clientKey(req('6.6.6.6'), 2), '10.0.0.1', 'fewer entries than trusted proxies: header not from them');
+});
+
+// Protects the startup configuration: a custom node serves ME ID lookups of its own network, an
+// empty value keeps the default, and a limit that is not a positive integer stops startup (NaN
+// would switch the rate limiter off, 0 would block every request).
+test('config: custom REST also serves ME IDs, empty values keep defaults, bad numbers are refused', () => {
+  const c = loadConfig({ BEACON_NETWORK: 'mainnet', BEACON_REST: 'https://my-node.example:1317', BEACON_EXPLORER: '', BEACON_TRUST_PROXY: '' } as any);
+  assert.equal(c.identityRest, 'https://my-node.example:1317');
+  assert.equal(c.identityNetwork, c.network);
+  assert.equal(c.explorer, 'https://explorer.mec.me', 'empty BEACON_EXPLORER keeps the mainnet default');
+  assert.equal(c.trustProxy, 0);
+  const other = loadConfig({ BEACON_NETWORK: 'testnet', BEACON_IDENTITY_NETWORK: 'mainnet', BEACON_REST: 'https://my-node.example:1317' } as any);
+  assert.equal(other.identityRest, 'http://118.175.0.247:11317', 'another identity network keeps its own node');
+  assert.equal(loadConfig({ BEACON_TRUST_PROXY: '2' } as any).trustProxy, 2);
+  for (const bad of ['300 # per minute', '0', '-5', '1.5', 'abc']) {
+    assert.throws(() => loadConfig({ BEACON_RATE_LIMIT: bad } as any), /BEACON_RATE_LIMIT/, bad);
+  }
+  assert.throws(() => loadConfig({ BEACON_WRITE_RATE_LIMIT: 'x' } as any), /BEACON_WRITE_RATE_LIMIT/);
+});
+
+// Protects respondents from answering a task they cannot be paid for: when the contract checks ME
+// IDs itself, the backend must not sign a proof the contract will refuse. Fails if the contract's
+// minimum KYC level is ignored or a development identity is let through.
+test('eligibility follows the contract when it checks ME IDs: its minimum KYC level, no development identities', async () => {
+  const s = setup({ [addr(1)]: ident('11'), [addr(2)]: ident('12', 'twn', 'KYC_LEVEL_THREE'), [addr(3)]: { ...ident('13'), dev: true } });
+  const { id } = await paidTask(s);
+  assert.equal((await s.svc.eligibility(id, addr(1))).eligible, true, 'contract minimum 2, respondent 2');
+  assert.equal(reason(await s.svc.eligibility(id, addr(3))), 'dev_identity_not_on_chain');
+  s.fake.config.min_kyc_level = 3;
+  s.advance(61); // the contract config is cached for a minute
+  assert.equal(reason(await s.svc.eligibility(id, addr(1))), 'kyc_level_too_low');
+  await assert.rejects(s.svc.submit(id, { address: addr(1), answers: GOOD, consent: true }), (e: HttpError) => e.status === 403);
+  assert.equal((await s.svc.eligibility(id, addr(2))).eligible, true);
+  s.fake.config.chain_identity = false;
+  s.advance(61);
+  assert.equal((await s.svc.eligibility(id, addr(1))).eligible, true, 'backend-only check: backend level applies');
+  assert.equal((await s.svc.eligibility(id, addr(3))).eligible, true, 'development identity works when the contract does not check');
+});
+
+// Protects the consent boundary of the AI summary: only answers given under a notice that had the
+// AI line go to the model. Fails if answers from before AI summaries were turned on, or from a
+// client that did not show the line, are sent.
+test('AI summary uses only answers given under the AI notice', async () => {
+  const ids: Record<string, Identity> = {};
+  // addr() maps the digit 1 to q (bech32 has no 1), so only numbers without it give distinct addresses.
+  const who = [2, 3, 4, 5, 6, 7, 8, 9, 20, 22, 23, 24].map(addr);
+  who.forEach((a, i) => (ids[a] = ident(String(300 + i))));
+  const calls: SummaryInput[] = [];
+  const summarizer: Summarizer = async (input) => { calls.push(input); return { overall: [], by_group: [], note: '' }; };
+  const s = setup(ids, { aiSummary: { model: 'test-model' } }, summarizer);
+  const { id, token } = await paidTask(s, 20);
+  const answer = async (i: number, stuck: string, aiNotice?: boolean) => {
+    const r: any = await s.svc.submit(id, { address: who[i], answers: { ...GOOD, stuck }, consent: true, ...(aiNotice === undefined ? {} : { ai_notice: aiNotice }) });
+    s.fake.claim(id, who[i], r.msg.claim);
+  };
+  for (let i = 0; i < 6; i++) await answer(i, `before the notice ${i}`);
+  for (let i = 6; i < 10; i++) await answer(i, `agreed ${i}`, true);
+  const few = await s.svc.summary(id, token, false, 'en').catch((e: HttpError) => e);
+  assert.equal((few as HttpError).status, 409, '4 agreed answers are below the floor of 5, although 10 exist');
+  assert.equal((few as HttpError).body.answers_without_ai_notice, 6);
+  assert.equal(calls.length, 0);
+  await answer(10, 'agreed 10', true);
+  const r = await s.svc.summary(id, token, false, 'en');
+  assert.equal(r.answers, 5);
+  assert.equal(r.answers_without_ai_notice, 6);
+  const sent = JSON.stringify(calls[0]);
+  assert.ok(sent.includes('agreed 10') && !sent.includes('before the notice'), sent);
+
+  // With AI summaries off the flag is not recorded, whatever the client sends.
+  const off = setup(ids);
+  const t0 = await paidTask(off, 20);
+  await off.svc.submit(t0.id, { address: who[0], answers: GOOD, consent: true, ai_notice: true });
+  assert.equal((off.store.db.prepare('SELECT ai_notice FROM submissions').get() as any).ai_notice, 0);
+});
+
+// Protects answers stored before the ai_notice column existed: the database still opens and those
+// answers count as given without the notice.
+test('a database from before the AI notice column is upgraded in place', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beacon-db-')), 'old.sqlite');
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, did TEXT NOT NULL, address TEXT NOT NULL,
+    region TEXT NOT NULL, answers TEXT NOT NULL, answer_hash TEXT NOT NULL UNIQUE, low_quality INTEGER NOT NULL,
+    created_at INTEGER NOT NULL, claimed_at INTEGER);
+    INSERT INTO submissions (task_id, did, address, region, answers, answer_hash, low_quality, created_at, claimed_at) VALUES (1, 'd', 'a', 'twn', '{}', 'h', 0, 1, 2);`);
+  old.close();
+  const store = new Store(file);
+  assert.equal(store.claimedSubmissions(1)[0].ai_notice, 0);
+  store.insertSubmission({ task_id: 1, did: 'e', address: 'b', region: 'twn', answers: {}, answer_hash: 'h2', low_quality: false, created_at: 3, ai_notice: true });
+  assert.equal(store.submissionByHash('h2')!.ai_notice, 1);
+  store.db.close();
+});
+
+// Protects the de-identification promise in the privacy notice for the forms people in the target
+// regions actually type: full-width digits, handles in CJK, links without a scheme, messaging-app
+// IDs. Also fails if text right after a link is swallowed or ordinary words are removed.
+test('de-identification covers full-width, CJK and messaging-app forms without eating the answer', () => {
+  const cases: [string, string[], string[]][] = [
+    ['加我 LINE: jane_doe88 或 t.me/janedoe', ['jane_doe88', 'janedoe', 't.me'], ['加我']],
+    ['電話０９１２３４５６７８ 找＠小明', ['０９１２', '0912345678', '小明'], ['電話']],
+    ['請看https://x.com/a這裡卡住了很久', ['x.com'], ['這裡卡住了很久']],
+    ['IG id foo.bar and wechat：abc_123, 微信号 qwe12345', ['foo.bar', 'abc_123', 'qwe12345'], []],
+    ['The line is broken at step 3; signal: weak; node.js/express is fine, a/b test', [], ['line is broken', 'signal: weak', 'node.js/express', 'a/b test']],
+  ];
+  for (const [input, gone, kept] of cases) {
+    const out = deidentify(input);
+    for (const g of gone) assert.ok(!out.includes(g), `${g} still in ${out}`);
+    for (const k of kept) assert.ok(out.includes(k), `${k} missing from ${out}`);
+  }
+});
+
+// Protects the model call from unbounded input: a task with thousands of answers is sampled and
+// long answers are cut, and the input says so. Fails if every answer is sent.
+test('summary input is bounded: large groups are sampled evenly and long answers cut', () => {
+  const def = parseTaskDef(TASK);
+  const texts = Array.from({ length: 2000 }, (_, i) => `answer ${i} ${'x'.repeat(900)}`);
+  const big = { group: 'all', n: 2000, choices: {}, texts: { stuck: texts } };
+  const small = { group: 'twn', n: 3, choices: {}, texts: { stuck: ['a', 'b', 'c'] } };
+  const input = summaryInput(def, [big, small], 'en')!;
+  assert.equal(input.groups[0].answers.stuck.length, MAX_ANSWERS_PER_GROUP);
+  assert.equal(input.groups[0].sampled, MAX_ANSWERS_PER_GROUP);
+  assert.equal(input.groups[0].n, 2000);
+  assert.ok(input.groups[0].answers.stuck.every((x) => x.length <= MAX_ANSWER_CHARS));
+  assert.ok(input.groups[0].answers.stuck[0].startsWith('answer 0 ') && input.groups[0].answers.stuck.at(-1)!.startsWith('answer 198'), 'spread over the whole list');
+  assert.equal(input.groups[1].sampled, undefined);
+  assert.deepEqual(input.groups[1].answers.stuck, ['a', 'b', 'c']);
+  assert.ok(JSON.stringify(input).length < 200_000);
+});
+
+// Protects the on-chain record page from showing "no transactions" when the node cannot search
+// them. Fails if an error reply is read as an empty list, or more rows than asked for come back.
+test('transaction search: an error reply is a failure, and the result is limited', async (t) => {
+  const cfg = loadConfig({ BEACON_CONTRACT: CONTRACT, BEACON_REST: 'http://node.test' } as any);
+  const urls: string[] = [];
+  let reply: { status: number; body: unknown } = { status: 500, body: { code: 13, message: 'transaction indexing is disabled' } };
+  t.mock.method(globalThis, 'fetch', async (url: string) => { urls.push(String(url)); return new Response(JSON.stringify(reply.body), { status: reply.status }); });
+  const chain = restChain(cfg);
+  await assert.rejects(chain.contractTxs!(20), /tx search failed/);
+  reply = { status: 200, body: { tx_responses: Array.from({ length: 30 }, (_, i) => ({ txhash: `H${i}`, height: String(100 - i), timestamp: 't', events: [{ type: 'wasm', attributes: [{ key: 'action', value: 'claim' }, { key: 'task_id', value: '4' }] }] })) } };
+  const txs = await chain.contractTxs!(20);
+  assert.equal(txs.length, 20);
+  assert.deepEqual(txs[0], { hash: 'H0', height: 100, time: 't', action: 'claim', task_id: 4 });
+  assert.match(urls[1], /[?&]limit=20(&|$)/);
+  reply = { status: 200, body: { tx_responses: [] } };
+  assert.deepEqual(await chain.contractTxs!(20), [], 'a real empty list stays an empty list');
 });

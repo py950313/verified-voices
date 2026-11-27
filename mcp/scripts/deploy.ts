@@ -74,13 +74,28 @@ const init = { admin, verifier_pubkey: verifier, max_proof_ttl: 600, chain_ident
 const reuse = a['code-id'] ? Number(a['code-id']) : null;
 if (reuse != null && (!Number.isInteger(reuse) || reuse < 1)) throw new Error('--code-id must be a positive integer');
 
+// A migration is checked before anything is paid for: the deployment record must exist, and only
+// the contract's wasm admin can migrate it. On mainnet that is the --admin wallet, not this key.
+let prev: Record<string, any> | null = null;
+let migrateSigner: { wasm_admin: string | undefined; signer_is_admin: boolean } | undefined;
+if (a.migrate) {
+  if (!fs.existsSync(depFile)) throw new Error(`--migrate needs ${depFile} (the record of the contract to migrate)`);
+  prev = JSON.parse(fs.readFileSync(depFile, 'utf8'));
+  const info = await client.getContract(prev!.contract);
+  migrateSigner = { wasm_admin: info.admin, signer_is_admin: info.admin === address };
+}
+
 const plan = {
   network, chain_id: live, deployer: address, deployer_balance_umec: balance, wasm: path.relative(root, a.wasm), wasm_bytes: wasm.length,
   action: `${reuse ? `reuse code ${reuse}` : 'upload'} + ${a.migrate ? 'migrate existing contract' : 'instantiate'}`, instantiate_msg: a.migrate ? undefined : init,
-  wasm_admin: admin, verifier_data_dir: path.relative(root, dataDir),
+  ...(a.migrate ? { contract: prev!.contract, ...migrateSigner } : { wasm_admin: admin }), verifier_data_dir: path.relative(root, dataDir),
   expected_fee: 'about 0.01 MEC (store ~6.5M gas + instantiate ~0.2M gas at 0.1 umec/gas)',
 };
 console.log(JSON.stringify(plan, null, 1));
+if (migrateSigner && !migrateSigner.signer_is_admin) {
+  throw new Error(`${address} is not the wasm admin of ${prev!.contract} (admin: ${migrateSigner.wasm_admin ?? 'none'}), so its migrate would be refused. ` +
+    'Nothing was sent. Run this with the admin wallet\'s key, or have the admin wallet send the migrate message itself.');
+}
 if (mainnet && !a.yes) {
   console.log('\nDRY RUN: nothing sent. Re-run with --yes after the owner has approved this exact plan.');
   process.exit(0);
@@ -99,8 +114,7 @@ if (reuse) {
   console.log(`stored code ${up.codeId} tx ${up.transactionHash} (if a later step fails, re-run with --code-id ${up.codeId})`);
 }
 let out: Record<string, unknown>;
-if (a.migrate) {
-  const prev = JSON.parse(fs.readFileSync(depFile, 'utf8'));
+if (prev) {
   const m = await client.migrate(address, prev.contract, up.codeId, {}, 1.4);
   out = { ...prev, code_id: up.codeId, store_tx: up.transactionHash ?? prev.store_tx, migrate_tx: m.transactionHash, previous_code_id: prev.code_id, migrated_at: new Date().toISOString() };
 } else {
@@ -110,14 +124,20 @@ if (a.migrate) {
     admin, verifier_pubkey: verifier, chain_identity: chainIdentity, deployed_at: new Date().toISOString(),
   };
 }
-out.contract_config = await client.queryContractSmart(out.contract as string, { config: {} });
+// The transaction is on chain now. Record it before the read-only checks below, so a node timeout
+// there cannot lose the contract address (and lead to a second deployment on a re-run).
+const save = () => fs.writeFileSync(depFile, JSON.stringify(out, null, 1));
+save();
+console.log(`contract ${out.contract} recorded in ${path.relative(root, depFile)}`);
+out.contract_config = await client.queryContractSmart(out.contract as string, { config: {} })
+  .catch((e) => ({ error: `config read failed after the transaction succeeded: ${String(e.message ?? e)}` }));
 if (chainIdentity) {
   // Read-only: the contract looks the admin up on ME Hub. A result proves the wasm DID query works
   // on this network before any task is opened.
   const seen = await client.queryContractSmart(out.contract as string, { chain_identity: { address: admin } }).catch((e) => ({ error: String(e.message ?? e) }));
   out.chain_identity_check = { address: admin, result: seen };
 }
-fs.writeFileSync(depFile, JSON.stringify(out, null, 1));
+save();
 console.log(out);
 if (chainIdentity && !(out.chain_identity_check as any).result?.did) {
   console.log(`\nWARNING: the contract could not read an ME ID for ${admin}. If that address has an ME ID, the on-chain DID query is not working ` +

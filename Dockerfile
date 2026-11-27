@@ -2,7 +2,7 @@
 # Caddy, Cloudflare Tunnel...). Keep /data on a persistent volume: it holds the backend signing key
 # (secrets.json) and the SQLite database. Losing secrets.json means rotating the contract's
 # verifier_pubkey. Configure with the BEACON_* variables in .env.example; behind the host's proxy set
-# BEACON_TRUST_PROXY=1, or every visitor shares one rate limit.
+# BEACON_TRUST_PROXY=1 (2 when a CDN sits in front of that proxy), or visitors share one rate limit.
 FROM node:24.18.0-bookworm-slim
 WORKDIR /app
 COPY server/package.json server/package-lock.json server/

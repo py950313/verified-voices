@@ -11,6 +11,8 @@ export type OrderRow = {
 export type SubmissionRow = {
   id: number; task_id: number; did: string; address: string; region: string; answers: string;
   answer_hash: string; low_quality: number; created_at: number; claimed_at: number | null;
+  /** 1 when the respondent agreed to a privacy notice that included the AI summary line. */
+  ai_notice: number;
 };
 
 export class Store {
@@ -31,7 +33,7 @@ export class Store {
       CREATE TABLE IF NOT EXISTS submissions (
         id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER NOT NULL, did TEXT NOT NULL, address TEXT NOT NULL,
         region TEXT NOT NULL, answers TEXT NOT NULL, answer_hash TEXT NOT NULL UNIQUE, low_quality INTEGER NOT NULL,
-        created_at INTEGER NOT NULL, claimed_at INTEGER);
+        created_at INTEGER NOT NULL, claimed_at INTEGER, ai_notice INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS sub_task_did ON submissions(task_id, did);
       CREATE TABLE IF NOT EXISTS failed_attempts (
         task_id INTEGER NOT NULL, did TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (task_id, did));
@@ -43,6 +45,9 @@ export class Store {
         did TEXT NOT NULL, task_id INTEGER NOT NULL, delta INTEGER NOT NULL, at INTEGER NOT NULL,
         PRIMARY KEY (did, task_id));
     `);
+    // Databases made before the AI notice was recorded: those answers were given without it.
+    const cols = this.db.prepare('PRAGMA table_info(submissions)').all() as { name: string }[];
+    if (!cols.some((c) => c.name === 'ai_notice')) this.db.exec('ALTER TABLE submissions ADD COLUMN ai_notice INTEGER NOT NULL DEFAULT 0');
   }
 
   insertOrder(o: Omit<OrderRow, 'task_id'>) {
@@ -97,9 +102,9 @@ export class Store {
       ON CONFLICT(task_id, did) DO UPDATE SET n = n + 1`).run(taskId, did);
   }
 
-  insertSubmission(s: { task_id: number; did: string; address: string; region: string; answers: Answers; answer_hash: string; low_quality: boolean; created_at: number }) {
-    this.db.prepare(`INSERT INTO submissions (task_id, did, address, region, answers, answer_hash, low_quality, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(s.task_id, s.did, s.address, s.region, JSON.stringify(s.answers), s.answer_hash, s.low_quality ? 1 : 0, s.created_at);
+  insertSubmission(s: { task_id: number; did: string; address: string; region: string; answers: Answers; answer_hash: string; low_quality: boolean; created_at: number; ai_notice: boolean }) {
+    this.db.prepare(`INSERT INTO submissions (task_id, did, address, region, answers, answer_hash, low_quality, created_at, ai_notice)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(s.task_id, s.did, s.address, s.region, JSON.stringify(s.answers), s.answer_hash, s.low_quality ? 1 : 0, s.created_at, s.ai_notice ? 1 : 0);
   }
   submissionByHash(hash: string) {
     return this.db.prepare('SELECT * FROM submissions WHERE answer_hash = ?').get(hash) as SubmissionRow | undefined;

@@ -31,13 +31,17 @@ export function rateLimiter(limit: number, windowMs = 60_000, clock: () => numbe
   };
 }
 
-export type HttpOptions = { rateLimit: { perMinute: number; writesPerMinute: number }; trustProxy: boolean };
+export type HttpOptions = { rateLimit: { perMinute: number; writesPerMinute: number }; trustProxy: number };
 
-/** The proxy appends the address it saw, so the last entry is the one a client cannot forge. */
-export function clientKey(req: http.IncomingMessage, trustProxy: boolean): string {
-  if (trustProxy) {
+/**
+ * Each trusted proxy appends the address it saw, so with `trustProxy` proxies in front the client is
+ * the entry that many places from the end; entries before it can be forged by the client. With
+ * fewer entries than trusted proxies the header did not come through them, so it is ignored.
+ */
+export function clientKey(req: http.IncomingMessage, trustProxy: number): string {
+  if (trustProxy > 0) {
     const xff = [req.headers['x-forwarded-for']].flat().join(',').split(',').map((s) => s.trim()).filter(Boolean);
-    if (xff.length) return xff[xff.length - 1];
+    if (xff.length >= trustProxy) return xff[xff.length - trustProxy];
   }
   return req.socket.remoteAddress ?? 'unknown';
 }
@@ -87,7 +91,7 @@ function serveStatic(webDir: string, urlPath: string, res: http.ServerResponse) 
   fs.createReadStream(file).pipe(res);
 }
 
-export function createServer(svc: Service, webDir: string, opts: HttpOptions = { rateLimit: { perMinute: 300, writesPerMinute: 60 }, trustProxy: false }) {
+export function createServer(svc: Service, webDir: string, opts: HttpOptions = { rateLimit: { perMinute: 300, writesPerMinute: 60 }, trustProxy: 0 }) {
   const all = rateLimiter(opts.rateLimit.perMinute);
   const writes = rateLimiter(opts.rateLimit.writesPerMinute);
   return http.createServer(async (req, res) => {

@@ -19,7 +19,9 @@ export type Config = {
   chainId: string;
   rest: string;
   rpc: string;
-  /** REST used for DID/KYC lookups. Defaults to the task network. */
+  /** Network whose ME IDs are read. Defaults to the task network. */
+  identityNetwork: NetworkName;
+  /** REST used for DID/KYC lookups. Defaults to `rest` when both are the same network. */
   identityRest: string;
   contract: string;
   port: number;
@@ -39,37 +41,56 @@ export type Config = {
   explorer: string;
   /** API requests allowed per client address per minute: all requests, and POSTs (which write or call the node). */
   rateLimit: { perMinute: number; writesPerMinute: number };
-  /** Behind a reverse proxy or tunnel: take the client address from the last X-Forwarded-For entry. */
-  trustProxy: boolean;
+  /**
+   * Number of trusted proxies in front of the server (0 = none). The client address is then the
+   * X-Forwarded-For entry that many places from the end: 1 for one proxy or tunnel, 2 for a CDN in
+   * front of the host's proxy.
+   */
+  trustProxy: number;
 };
 
+/** Empty and whitespace-only values count as unset, so `NAME=` in an env file keeps the default. */
+const opt = (v: string | undefined) => v?.trim() || undefined;
+
+function int(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max = Number.MAX_SAFE_INTEGER): number {
+  const raw = opt(env[name]);
+  if (raw === undefined) return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${name} must be an integer from ${min} to ${max}, got "${raw}"`);
+  return n;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const network = (env.BEACON_NETWORK ?? 'testnet') as NetworkName;
+  const network = (opt(env.BEACON_NETWORK) ?? 'testnet') as NetworkName;
   if (!(network in NETWORKS)) throw new Error(`BEACON_NETWORK must be testnet or mainnet, got ${network}`);
   const n = NETWORKS[network];
-  const identityNet = (env.BEACON_IDENTITY_NETWORK ?? network) as NetworkName;
+  const identityNet = (opt(env.BEACON_IDENTITY_NETWORK) ?? network) as NetworkName;
   if (!(identityNet in NETWORKS)) throw new Error('BEACON_IDENTITY_NETWORK must be testnet or mainnet');
-  const port = Number(env.PORT ?? 8788);
+  const port = int(env, 'PORT', 8788, 1, 65535);
+  const rest = opt(env.BEACON_REST) ?? n.rest;
   return {
     network,
     chainId: n.chainId,
-    rest: env.BEACON_REST ?? n.rest,
-    rpc: env.BEACON_RPC ?? n.rpc,
-    identityRest: env.BEACON_IDENTITY_REST ?? NETWORKS[identityNet].rest,
-    contract: env.BEACON_CONTRACT ?? '',
+    rest,
+    rpc: opt(env.BEACON_RPC) ?? n.rpc,
+    identityNetwork: identityNet,
+    // A custom BEACON_REST for the task network also serves its ME ID lookups.
+    identityRest: opt(env.BEACON_IDENTITY_REST) ?? (identityNet === network ? rest : NETWORKS[identityNet].rest),
+    contract: opt(env.BEACON_CONTRACT) ?? '',
     port,
-    publicUrl: (env.BEACON_PUBLIC_URL ?? `http://localhost:${port}`).replace(/\/$/, ''),
-    dataDir: env.BEACON_DATA_DIR ?? path.join(here, '..', 'data'),
-    webDir: env.BEACON_WEB_DIR ?? path.join(here, '..', '..', 'web'),
-    requiredKycLevel: env.BEACON_REQUIRED_KYC ?? 'KYC_LEVEL_TWO',
+    publicUrl: (opt(env.BEACON_PUBLIC_URL) ?? `http://localhost:${port}`).replace(/\/$/, ''),
+    dataDir: opt(env.BEACON_DATA_DIR) ?? path.join(here, '..', 'data'),
+    webDir: opt(env.BEACON_WEB_DIR) ?? path.join(here, '..', '..', 'web'),
+    requiredKycLevel: opt(env.BEACON_REQUIRED_KYC) ?? 'KYC_LEVEL_TWO',
     credit: { start: 100, lowQualityPenalty: 20, threshold: 60 },
-    minGroup: Number(env.BEACON_MIN_GROUP ?? 5),
-    retentionDays: Number(env.BEACON_RETENTION_DAYS ?? 90),
-    devIdentities: env.BEACON_DEV_IDENTITIES ? JSON.parse(env.BEACON_DEV_IDENTITIES) : {},
-    aiSummary: env.BEACON_AI_SUMMARY === 'claude' ? { model: env.BEACON_AI_MODEL ?? 'claude-opus-5-5' } : null,
-    explorer: (env.BEACON_EXPLORER ?? (network === 'mainnet' ? 'https://explorer.mec.me' : '')).replace(/\/$/, ''),
-    rateLimit: { perMinute: Number(env.BEACON_RATE_LIMIT ?? 300), writesPerMinute: Number(env.BEACON_WRITE_RATE_LIMIT ?? 60) },
-    trustProxy: env.BEACON_TRUST_PROXY === '1',
+    minGroup: int(env, 'BEACON_MIN_GROUP', 5, 1),
+    retentionDays: int(env, 'BEACON_RETENTION_DAYS', 90, 1),
+    devIdentities: opt(env.BEACON_DEV_IDENTITIES) ? JSON.parse(env.BEACON_DEV_IDENTITIES!) : {},
+    aiSummary: opt(env.BEACON_AI_SUMMARY) === 'claude' ? { model: opt(env.BEACON_AI_MODEL) ?? 'claude-opus-5-5' } : null,
+    explorer: (opt(env.BEACON_EXPLORER) ?? (network === 'mainnet' ? 'https://explorer.mec.me' : '')).replace(/\/$/, ''),
+    // A limit that is not a positive integer would switch the limiter off (NaN) or block everyone (0).
+    rateLimit: { perMinute: int(env, 'BEACON_RATE_LIMIT', 300, 1), writesPerMinute: int(env, 'BEACON_WRITE_RATE_LIMIT', 60, 1) },
+    trustProxy: int(env, 'BEACON_TRUST_PROXY', 0, 0, 5),
   };
 }
 

@@ -45,8 +45,11 @@ export function restChain(cfg: Config): Chain {
     async contractTxs(limit: number): Promise<ContractTx[]> {
       if (!cfg.contract) return [];
       const ev = encodeURIComponent(`wasm._contract_address='${cfg.contract}'`);
-      const r = await getJson(`${cfg.rest}/cosmos/tx/v1beta1/txs?events=${ev}&pagination.limit=${limit}&order_by=2`);
-      return (r.body?.tx_responses ?? []).map((t: any) => {
+      // Cosmos SDK 0.47 reads `limit` here and ignores `pagination.limit`.
+      const r = await getJson(`${cfg.rest}/cosmos/tx/v1beta1/txs?events=${ev}&limit=${limit}&page=1&order_by=2`);
+      // A node without a transaction index answers with an error body; that is "unavailable", not "no transactions".
+      if (r.status !== 200 || !Array.isArray(r.body?.tx_responses)) throw new Error(`tx search failed (HTTP ${r.status})`);
+      return r.body.tx_responses.slice(0, limit).map((t: any) => {
         const attrs = (t.events ?? []).filter((e: any) => e.type === 'wasm').flatMap((e: any) => e.attributes ?? []);
         const get = (k: string) => attrs.find((a: any) => a.key === k)?.value;
         const id = get('task_id');

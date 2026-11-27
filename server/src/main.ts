@@ -25,20 +25,36 @@ if (process.argv.includes('--pubkey')) {
 
 // Every proof this backend signs must verify under the contract's key. A fresh data dir (for example
 // a new container without its volume) makes a new key, and every claim would then fail on chain.
-const onChain = cfg.contract ? await chain.query<{ verifier_pubkey: string }>({ config: {} }).catch(() => null) : null;
+// The check cannot be skipped when the node is slow: a server that starts without it would sign
+// proofs nobody can redeem. So the config read is retried, and startup stops if it keeps failing.
+async function readContractConfig() {
+  let last: unknown;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      return await chain.query<{ verifier_pubkey: string; chain_identity?: boolean }>({ config: {} });
+    } catch (e) {
+      last = e;
+      if (attempt < 4) await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  throw new Error(`cannot read the config of contract ${cfg.contract} from ${cfg.rest} (${String((last as Error)?.message ?? last).slice(0, 200)}); ` +
+    'not starting, because the signing key and the ME ID settings cannot be checked');
+}
+const onChain = cfg.contract ? await readContractConfig() : null;
 if (onChain && onChain.verifier_pubkey !== secrets.publicKeyB64) {
   throw new Error(`signing key in ${cfg.dataDir} (${secrets.publicKeyB64}) is not the contract's verifier_pubkey (${onChain.verifier_pubkey}). ` +
     'Use the data dir that holds the matching secrets.json, or have the contract admin rotate verifier_pubkey with update_config.');
 }
 // When the contract checks ME IDs on chain, the backend must read identities from the same chain,
 // or every proof would name a DID the contract cannot find.
-const live = (await svc.info()).chainIdentity;
-if (live && cfg.identityRest !== cfg.rest) throw new Error('contract has chain_identity on: BEACON_IDENTITY_NETWORK must match BEACON_NETWORK');
+const live = onChain?.chain_identity === true;
+if (live && cfg.identityNetwork !== cfg.network) throw new Error('contract has chain_identity on: BEACON_IDENTITY_NETWORK must match BEACON_NETWORK');
 
 createServer(svc, cfg.webDir, { rateLimit: cfg.rateLimit, trustProxy: cfg.trustProxy }).listen(cfg.port, () => {
   console.log(`beacon server on ${cfg.publicUrl} (${cfg.network}, contract ${cfg.contract || 'NOT SET'})`);
   if (Object.keys(cfg.devIdentities).length) console.log('DEVELOPMENT IDENTITIES ACTIVE (testnet only)');
   if (live) console.log('contract checks ME IDs on chain');
+  if (live && Object.keys(cfg.devIdentities).length) console.log('WARNING: development identities cannot answer while the contract checks ME IDs on chain');
   if (cfg.aiSummary) console.log(`AI summaries on (${cfg.aiSummary.model}); answers are de-identified before they are sent`);
   if (purged) console.log(`retention: deleted ${purged} answers older than ${cfg.retentionDays} days after deadline`);
 });

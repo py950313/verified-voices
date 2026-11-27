@@ -57,7 +57,9 @@ for (const r of [alice, bob]) {
 
 // Server with dev identities for the two respondents (testnet only) and a group floor of 1 so
 // the 2-person test can show a breakdown. Production uses 5.
-const dev = { [alice.address]: { did: 'dev-alice', region: 'twn', kycLevel: 'KYC_LEVEL_TWO' }, [bob.address]: { did: 'dev-bob', region: 'phl', kycLevel: 'KYC_LEVEL_TWO' } };
+// Bob gives a low-quality answer in every run, which costs his identity 20 credit. With a fixed DID the
+// fourth run would find him below the threshold of 60, so his development DID is new each run.
+const dev = { [alice.address]: { did: 'dev-alice', region: 'twn', kycLevel: 'KYC_LEVEL_TWO' }, [bob.address]: { did: `dev-bob-${Date.now().toString(36)}`, region: 'phl', kycLevel: 'KYC_LEVEL_TWO' } };
 // Same signing key as the deployed contract, separate database from real testnet use.
 fs.mkdirSync(path.join(STATE, 'server'), { recursive: true });
 fs.copyFileSync(path.join(root, 'server', 'data', 'secrets.json'), path.join(STATE, 'server', 'secrets.json'));
@@ -75,7 +77,7 @@ await mcp.connect(new StdioClientTransport({
   command: process.execPath, args: ['src/index.ts'], cwd: path.join(root, 'mcp'),
   env: { ...(process.env as Record<string, string>), BEACON_API: API, BEACON_CONTRACT: dep.contract, AGENT_KEY_FILE: AGENT_KEY, AGENT_BUDGET_MEC: '0.5', AGENT_STATE_DIR: path.join(STATE, 'agent') },
 }));
-const tool = async (name: string, args: object) => {
+const tool = async (name: string, args: Record<string, unknown>) => {
   const r: any = await mcp.callTool({ name, arguments: args });
   if (r.isError) throw new Error(r.content?.[0]?.text);
   return r.content.map((c: any) => c.text).join('\n');
@@ -125,8 +127,13 @@ const none: any = await agent.queryContractSmart(dep.contract, { chain_identity:
 check('contract reads a real testnet ME ID through the wasm DID query', seen?.did === REAL_TESTNET_DID.did && seen?.status === 'DID_STATUS_ACTIVE' && none === null, { seen, none });
 const setChainId = (on: boolean) => agent.execute(agentAddr, dep.contract, { update_config: { chain_identity: on } }, 'auto');
 await setChainId(true);
-const noRealId = await claim(bob, b2.body.msg).then(() => 'accepted', (e) => String(e));
-await setChainId(false);
+let noRealId: string;
+try {
+  noRealId = await claim(bob, b2.body.msg).then(() => 'accepted', (e) => String(e));
+} finally {
+  // The shared testnet contract must not stay in the stricter mode if this script stops here.
+  await setChainId(false);
+}
 check('with chain_identity on, a valid backend proof without a real ME ID is refused on chain', /no active ME ID on chain/.test(noRealId), noRealId.slice(0, 160));
 
 const bBefore = BigInt((await bob.client.getBalance(bob.address, 'umec')).amount);

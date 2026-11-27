@@ -117,7 +117,14 @@ export function service(d: Deps) {
     const id: Identity | null = await chain.identity(address);
     if (!id) return deny('no_me_id');
     if (id.status !== 'DID_STATUS_ACTIVE') return deny('me_id_inactive');
-    if ((KYC_RANK[id.kycLevel] ?? 0) < (KYC_RANK[cfg.requiredKycLevel] ?? 2)) return deny('kyc_level_too_low', { kycLevel: id.kycLevel });
+    // When the contract checks ME IDs itself, a proof it would refuse must not be issued: the
+    // respondent would answer and then fail to claim. So its minimum level applies here too, and a
+    // development identity (which does not exist on chain) cannot answer.
+    const c = await contractConfig();
+    const onChain = c?.chain_identity === true;
+    if (onChain && id.dev) return deny('dev_identity_not_on_chain');
+    const need = Math.max(KYC_RANK[cfg.requiredKycLevel] ?? 2, onChain ? c?.min_kyc_level ?? 0 : 0);
+    if ((KYC_RANK[id.kycLevel] ?? 0) < need) return deny('kyc_level_too_low', { kycLevel: id.kycLevel });
     const regions = t.def.conditions.regions;
     if (regions?.length && !regions.includes(id.region)) return deny('region_not_allowed', { region: id.region });
     const credit = store.credit(id.did, cfg.credit.start);
@@ -243,7 +250,10 @@ export function service(d: Deps) {
       const answerHash = sha256hex(Buffer.concat([secrets.salt, Buffer.from(canonical({ taskId, did: el.did, answers, nonce: randomToken(16) }))]));
       const expires = now() + PROOF_TTL;
       const signature = signLowS(secrets.privateKey, proofPayload({ chainId: cfg.chainId, contract: cfg.contract, taskId, sender: address, did: el.did, answerHash, expires }));
-      store.insertSubmission({ task_id: taskId, did: el.did, address, region: el.region, answers, answer_hash: answerHash, low_quality: lowQuality, created_at: now() });
+      // Recorded per answer: the AI line is only on the privacy notice while AI summaries are on, so
+      // answers given before that (or through a client that did not show it) are never sent to the model.
+      const aiNotice = body.ai_notice === true && !!(cfg.aiSummary && d.summarizer);
+      store.insertSubmission({ task_id: taskId, did: el.did, address, region: el.region, answers, answer_hash: answerHash, low_quality: lowQuality, created_at: now(), ai_notice: aiNotice });
       return {
         retry: false,
         low_quality: lowQuality,
@@ -273,19 +283,28 @@ export function service(d: Deps) {
 
     /**
      * AI summary of the free-text answers the creator can already see (groups above the
-     * k-anonymity floor), cached per answer count so it is made once per new answer.
+     * k-anonymity floor), cached per answer count so it is made once per new answer. Only answers
+     * whose respondent agreed to the notice with the AI line are used; the floor applies to those.
      */
     async summary(taskId: number, token: unknown, excludeLow: boolean, language: 'zh' | 'en') {
       const t = checkToken(taskId, token);
       if (!cfg.aiSummary || !d.summarizer) throw new HttpError(501, { error: 'AI summary is not enabled on this server' });
       await sync(taskId);
-      const agg = aggregate(t.def, store.claimedSubmissions(taskId), cfg.minGroup, excludeLow);
+      const claimed = store.claimedSubmissions(taskId);
+      const agreed = claimed.filter((s) => s.ai_notice === 1);
+      const withoutNotice = claimed.length - agreed.length;
+      const agg = aggregate(t.def, agreed, cfg.minGroup, excludeLow);
       const groups = [agg.overall, ...agg.groups].filter((g) => g != null);
       const input = summaryInput(t.def, groups, language);
-      if (!input) throw new HttpError(409, { error: `not enough answers to summarise (minimum ${cfg.minGroup}) or no free-text questions` });
+      if (!input) {
+        throw new HttpError(409, {
+          error: `not enough answers to summarise (minimum ${cfg.minGroup} from respondents who agreed to AI processing) or no free-text questions`,
+          answers_without_ai_notice: withoutNotice,
+        });
+      }
       const key = `${agg.total}|${excludeLow ? 1 : 0}|${language}|${cfg.aiSummary.model}`;
       const cached = store.getSummary(taskId, key);
-      if (cached) return { cached: true, answers: agg.total, model: cfg.aiSummary.model, summary: JSON.parse(cached) };
+      if (cached) return { cached: true, answers: agg.total, answers_without_ai_notice: withoutNotice, model: cfg.aiSummary.model, summary: JSON.parse(cached) };
       // Concurrent requests for the same summary share one model call.
       const mk = `${taskId}|${key}`;
       if (!summaries.has(mk)) {
@@ -296,7 +315,7 @@ export function service(d: Deps) {
         summaries.set(mk, job.finally(() => summaries.delete(mk)));
       }
       const summary = await summaries.get(mk)!;
-      return { cached: false, answers: agg.total, model: cfg.aiSummary.model, summary };
+      return { cached: false, answers: agg.total, answers_without_ai_notice: withoutNotice, model: cfg.aiSummary.model, summary };
     },
 
     /** Public, on-chain evidence of real use: contract settings, tasks and recent transactions. */

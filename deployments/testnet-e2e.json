@@ -1,13 +1,13 @@
 {
- "when": "2026-11-27T08:50:50.154Z",
+ "when": "2026-11-27T09:05:30.724Z",
  "contract": "me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk",
- "task_id": 4,
- "create_tx": "82480CC181291836E082721366273E4A4FDA7A56AAC0414E6E0A103BF9EFFD9A",
+ "task_id": 6,
+ "create_tx": "40C40D00D72BCF66EE3D143F8E43005DCFD302A5A800253B79FF50B0A4A6E96A",
  "claim_txs": [
-  "4F4DC1437895AC95050994C5E802F2158424B30FDE00B4156A6355DE4C1903FB",
-  "E7DC0BFACB3C0809989E2A55740C00B4DBC09F25ECAA972116CD57308FA3A09E"
+  "D33F60F15CE081392AF5327A7301C38FB6D4B7E9753201A5BAD7C2248E452D97",
+  "F134221D2F5DDC3DD1960DDF9283CC3584B5CBEB2E41CC65E959536F76663A23"
  ],
- "close_tx": "679061317BA78600EF6391D5755597FF5AC5ABD39A3E98032CF9A3B768D52B7F",
+ "close_tx": "492256BA65D54D30B2B629FED876B6C00A3DCD0772DD1FA9E29B54F42A9AC739",
  "results": [
   {
    "step": "server key matches the contract verifier key",
@@ -20,18 +20,18 @@
    "step": "agent paid 0.03 MEC into escrow via MCP and got a task",
    "ok": true,
    "detail": {
-    "task_id": 4,
-    "share_url": "http://localhost:8799/#/task/4",
+    "task_id": 6,
+    "share_url": "http://localhost:8799/#/task/6",
     "paid": "0.03 MEC",
-    "tx": "82480CC181291836E082721366273E4A4FDA7A56AAC0414E6E0A103BF9EFFD9A",
-    "budget_remaining": "0.38 MEC",
+    "tx": "40C40D00D72BCF66EE3D143F8E43005DCFD302A5A800253B79FF50B0A4A6E96A",
+    "budget_remaining": "0.32 MEC",
     "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz"
    }
   },
   {
    "step": "agent refuses a task over its budget",
    "ok": true,
-   "detail": "Error: over budget: needs 1 MEC, remaining 0.38 MEC of 0.5 MEC"
+   "detail": "Error: over budget: needs 1 MEC, remaining 0.32 MEC of 0.5 MEC"
   },
   {
    "step": "wallet without ME ID is refused",
@@ -50,7 +50,7 @@
    "step": "Alice claims with ME Pass-style contract execute",
    "ok": true,
    "detail": {
-    "tx": "4F4DC1437895AC95050994C5E802F2158424B30FDE00B4156A6355DE4C1903FB"
+    "tx": "D33F60F15CE081392AF5327A7301C38FB6D4B7E9753201A5BAD7C2248E452D97"
    }
   },
   {
@@ -106,20 +106,20 @@
    "step": "low-quality answer is still paid (reward minus gas)",
    "ok": true,
    "detail": {
-    "delta": "957628",
-    "tx": "E7DC0BFACB3C0809989E2A55740C00B4DBC09F25ECAA972116CD57308FA3A09E"
+    "delta": "957422",
+    "tx": "F134221D2F5DDC3DD1960DDF9283CC3584B5CBEB2E41CC65E959536F76663A23"
    }
   },
   {
    "step": "status shows 2 of 3 answers",
    "ok": true,
    "detail": {
-    "task_id": 4,
+    "task_id": 6,
     "title": "E2E: ME Pass friction",
     "answers": 2,
     "slots": 3,
     "status": "open",
-    "deadline": "2026-11-28T08:50:19.000Z",
+    "deadline": "2026-11-28T09:04:52.000Z",
     "reward_per_answer": "0.01 MEC"
    }
   },
@@ -137,8 +137,8 @@
    "step": "close refunds the unused 0.01 MEC",
    "ok": true,
    "detail": {
-    "task_id": 4,
-    "tx": "679061317BA78600EF6391D5755597FF5AC5ABD39A3E98032CF9A3B768D52B7F",
+    "task_id": 6,
+    "tx": "492256BA65D54D30B2B629FED876B6C00A3DCD0772DD1FA9E29B54F42A9AC739",
     "refunded": "0.01 MEC"
    }
   },
@@ -146,13 +146,13 @@
    "step": "agent net spend = 2 rewards + gas",
    "ok": true,
    "detail": {
-    "spent": "2054241",
+    "spent": "2054090",
     "budget": {
      "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz",
-     "wallet_balance": "1.83943868 MEC",
+     "wallet_balance": "1.78840679 MEC",
      "budget_cap": "0.5 MEC",
-     "spent": "0.12 MEC",
-     "remaining": "0.38 MEC"
+     "spent": "0.18 MEC",
+     "remaining": "0.32 MEC"
     }
    }
   }

@@ -16,6 +16,7 @@ import { assertSafe, loadConfig, type Config } from '../src/config.ts';
 import type { Chain, ChainTask, Identity } from '../src/chain.ts';
 import { loadSecrets, proofPayload } from '../src/crypto.ts';
 import { Store } from '../src/db.ts';
+import { clientKey, rateLimiter } from '../src/http.ts';
 import { HttpError, service } from '../src/service.ts';
 import { InputError, parseTaskDef, publicDef } from '../src/task.ts';
 import { deidentify, type Summarizer, type SummaryInput } from '../src/summary.ts';
@@ -46,7 +47,7 @@ function fakeChain(identities: Record<string, Identity>) {
     async query<T>(msg: any): Promise<T> {
       if (msg.task) { const t = tasks.get(msg.task.task_id); if (!t) throw new Error('not found'); return t as T; }
       if (msg.config) return { admin: addr(999), paused: false, chain_identity: true, min_kyc_level: 2 } as T;
-      if (msg.tasks) return [...tasks.values()] as T;
+      if (msg.tasks) return [...tasks.values()].filter((t) => t.id > (msg.tasks.start_after ?? 0)).slice(0, msg.tasks.limit ?? 30) as T;
       if (msg.task_by_commit) return ([...tasks.values()].find((t) => t.order_commit === msg.task_by_commit.order_commit) ?? null) as T;
       if (msg.claimed) return (claims.get(msg.claimed.task_id)?.get(msg.claimed.did) ?? null) as T;
       if (msg.claims) {
@@ -269,4 +270,34 @@ test('info and evidence report the contract on-chain ME ID check and claims', as
   assert.equal(ev.claims_on_chain, 1);
   assert.deepEqual(ev.tasks.map((t) => [t.id, t.claimed]), [[id, 1]]);
   assert.ok(!JSON.stringify(ev).includes('"did"'));
+});
+
+test('evidence counts every task past one query page, lists the newest and is cached briefly', async () => {
+  const s = setup();
+  for (let i = 0; i < 130; i++) s.fake.pay({ order_commit: `c${i}`, meta_hash: 'm', slots: 3, reward_per_slot: '1', deadline: s.now() + 1000 });
+  const ev = await s.svc.evidence();
+  assert.equal(ev.task_count, 130);
+  assert.equal(ev.tasks.length, 50);
+  assert.equal(ev.tasks[0].id, 130, 'newest first');
+  assert.equal(ev.recent_txs, null, 'no transaction index: unavailable, not an empty list');
+  s.fake.pay({ order_commit: 'late', meta_hash: 'm', slots: 3, reward_per_slot: '1', deadline: s.now() + 1000 });
+  assert.equal((await s.svc.evidence()).task_count, 130, 'served from cache');
+  s.advance(16);
+  assert.equal((await s.svc.evidence()).task_count, 131);
+});
+
+test('rate limiter allows the limit per window and reports the wait; client key ignores forged forwarding', () => {
+  let t = 0;
+  const hit = rateLimiter(3, 60_000, () => t);
+  assert.deepEqual([hit('a'), hit('a'), hit('a')], [0, 0, 0]);
+  assert.equal(hit('a'), 60);
+  assert.equal(hit('b'), 0, 'other clients are unaffected');
+  t = 59_000;
+  assert.equal(hit('a'), 1);
+  t = 60_000;
+  assert.equal(hit('a'), 0, 'new window');
+  const req = (xff: string | undefined) => ({ headers: xff ? { 'x-forwarded-for': xff } : {}, socket: { remoteAddress: '10.0.0.1' } }) as any;
+  assert.equal(clientKey(req('6.6.6.6, 203.0.113.9'), true), '203.0.113.9', 'last entry is the one the proxy added');
+  assert.equal(clientKey(req('6.6.6.6'), false), '10.0.0.1', 'header ignored without a trusted proxy');
+  assert.equal(clientKey(req(undefined), true), '10.0.0.1');
 });

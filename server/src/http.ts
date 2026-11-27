@@ -11,6 +11,37 @@ const TYPES: Record<string, string> = {
 };
 const MAX_BODY = 64 * 1024;
 
+/**
+ * Fixed-window counter per client. Returns 0 when the request may go ahead, otherwise the seconds
+ * to wait. It keeps one client from filling the database or hammering the ME node through us; it
+ * is not a defence against a distributed flood (put the host's own protection in front for that).
+ */
+export function rateLimiter(limit: number, windowMs = 60_000, clock: () => number = Date.now) {
+  const hits = new Map<string, { n: number; reset: number }>();
+  return (key: string): number => {
+    const t = clock();
+    if (hits.size > 20_000) for (const [k, v] of hits) if (v.reset <= t) hits.delete(k);
+    const h = hits.get(key);
+    if (!h || h.reset <= t) {
+      hits.set(key, { n: 1, reset: t + windowMs });
+      return 0;
+    }
+    h.n += 1;
+    return h.n > limit ? Math.max(1, Math.ceil((h.reset - t) / 1000)) : 0;
+  };
+}
+
+export type HttpOptions = { rateLimit: { perMinute: number; writesPerMinute: number }; trustProxy: boolean };
+
+/** The proxy appends the address it saw, so the last entry is the one a client cannot forge. */
+export function clientKey(req: http.IncomingMessage, trustProxy: boolean): string {
+  if (trustProxy) {
+    const xff = [req.headers['x-forwarded-for']].flat().join(',').split(',').map((s) => s.trim()).filter(Boolean);
+    if (xff.length) return xff[xff.length - 1];
+  }
+  return req.socket.remoteAddress ?? 'unknown';
+}
+
 function send(res: http.ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
@@ -49,7 +80,9 @@ function serveStatic(webDir: string, urlPath: string, res: http.ServerResponse) 
   fs.createReadStream(file).pipe(res);
 }
 
-export function createServer(svc: Service, webDir: string) {
+export function createServer(svc: Service, webDir: string, opts: HttpOptions = { rateLimit: { perMinute: 300, writesPerMinute: 60 }, trustProxy: false }) {
+  const all = rateLimiter(opts.rateLimit.perMinute);
+  const writes = rateLimiter(opts.rateLimit.writesPerMinute);
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://local');
     const p = url.pathname;
@@ -57,6 +90,12 @@ export function createServer(svc: Service, webDir: string) {
     let match: RegExpMatchArray | null;
     try {
       if (!p.startsWith('/api/')) return serveStatic(webDir, p, res);
+      const who = clientKey(req, opts.trustProxy);
+      const wait = Math.max(all(who), m === 'POST' ? writes(who) : 0);
+      if (wait) {
+        res.setHeader('retry-after', String(wait));
+        return send(res, 429, { error: 'too many requests', retry_after_seconds: wait });
+      }
       if (m === 'GET' && p === '/api/info') return send(res, 200, await svc.info());
       if (m === 'GET' && p === '/api/stats') return send(res, 200, await svc.stats());
       if (m === 'GET' && p === '/api/evidence') return send(res, 200, await svc.evidence());

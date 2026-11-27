@@ -7,7 +7,7 @@ const T = {
     'foot.disclaimer': 'Not an investment or financial service. Answers are linked to a verified, unique ME ID, which does not prove the owner is the one typing right now.',
     'home.title': 'Ask verified humans. Pay them in MEC.',
     'home.lead': 'Every answer comes from a real person with an ME ID, one answer per ID. Countries come from the ID document checked at KYC, so nobody can fake where they are from. Rewards are paid by the contract, on chain.',
-    'home.stats': 'Real usage on this network', 'stat.tasks': 'tasks', 'stat.answers': 'verified answers', 'stat.countries': 'countries',
+    'home.stats': 'Real usage on this network', 'home.stats.test': 'Usage on the test network (demo identities allowed)', 'stat.answers.test': 'paid answers', 'stat.tasks': 'tasks', 'stat.answers': 'verified answers', 'stat.countries': 'countries',
     'net.testnet': 'Testnet: rewards are test MEC with no value.',
     'connect': 'Connect ME Pass', 'connected': 'Connected', 'no_wallet': 'ME Pass extension not found. Install the official Meta Earth Wallet extension (desktop Chrome) and reload.',
     'reward': 'Reward', 'slots': 'Answers', 'deadline': 'Deadline', 'per_answer': 'per answer',
@@ -52,6 +52,7 @@ const T = {
     'ev.title': 'On-chain record', 'ev.lead': 'Everything below is read from ME Hub, not from our database.',
     'ev.contract': 'Contract', 'ev.tasks': 'Tasks', 'ev.claims': 'Paid answers (claims)', 'ev.txs': 'Recent transactions',
     'ev.task': 'Task', 'ev.status': 'Status', 'ev.answers': 'Answers', 'ev.reward': 'Reward', 'ev.action': 'Action', 'ev.time': 'Time', 'ev.tx': 'Transaction',
+    'ev.txs.none': 'No transactions yet.', 'ev.txs.unavailable': 'The node did not return the transaction list. The numbers above still come from the contract.', 'ev.latest': 'Showing the latest {n} tasks.',
     'home.evidence': 'See the on-chain record',
   },
   zh: {
@@ -59,7 +60,7 @@ const T = {
     'foot.disclaimer': '本服務不是投資或金融服務。每份答案都綁一個經驗證且唯一的 ME ID，但這不代表當下作答的一定是本人。',
     'home.title': '問經過驗證的真人，用 MEC 付報酬。',
     'home.lead': '每份答案都來自有 ME ID 的真人，一個 ID 只能答一次。國別來自 KYC 審核過的證件，無法謊報。報酬由合約在鏈上發放。',
-    'home.stats': '這條鏈上的真實使用量', 'stat.tasks': '個任務', 'stat.answers': '份驗證過的答案', 'stat.countries': '個國家',
+    'home.stats': '這條鏈上的真實使用量', 'home.stats.test': '測試網上的使用量（可能含示範身分）', 'stat.answers.test': '份已發放報酬的答案', 'stat.tasks': '個任務', 'stat.answers': '份驗證過的答案', 'stat.countries': '個國家',
     'net.testnet': '測試網：報酬是沒有價值的測試 MEC。',
     'connect': '連接 ME Pass', 'connected': '已連接', 'no_wallet': '找不到 ME Pass 擴充功能。請在桌面版 Chrome 安裝官方 Meta Earth Wallet 擴充後重新整理。',
     'reward': '報酬', 'slots': '名額', 'deadline': '截止', 'per_answer': '每份',
@@ -104,6 +105,7 @@ const T = {
     'ev.title': '鏈上紀錄', 'ev.lead': '以下資料都直接從 ME Hub 讀取，不是來自我們的資料庫。',
     'ev.contract': '合約', 'ev.tasks': '任務數', 'ev.claims': '已發放報酬的答案（領取）', 'ev.txs': '最近的交易',
     'ev.task': '任務', 'ev.status': '狀態', 'ev.answers': '答案', 'ev.reward': '報酬', 'ev.action': '動作', 'ev.time': '時間', 'ev.tx': '交易',
+    'ev.txs.none': '還沒有交易。', 'ev.txs.unavailable': '節點沒有回傳交易列表。上面的數字仍然直接來自合約。', 'ev.latest': '只列出最新的 {n} 個任務。',
     'home.evidence': '查看鏈上紀錄',
   },
 };
@@ -182,16 +184,18 @@ let info = null;
 // ---- pages ----
 async function home() {
   const s = (await api('/api/stats')).body;
+  // Testnet answers may come from labelled development identities, so they are not called verified.
+  const real = s.network === 'mainnet';
   mount(
     h('h1', {}, t('home.title')),
     h('p', {}, t('home.lead')),
     h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/create' }, t('nav.create')), h('a', { href: '#/agents' }, t('nav.agents'))),
-    h('h2', {}, t('home.stats')),
+    h('h2', {}, t(real ? 'home.stats' : 'home.stats.test')),
     h('div', { class: 'grid' },
       h('div', { class: 'card' }, h('div', { class: 'stat' }, s.tasks ?? 0), t('stat.tasks')),
-      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.verified_answers ?? 0), t('stat.answers')),
+      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.verified_answers ?? 0), t(real ? 'stat.answers' : 'stat.answers.test')),
       h('div', { class: 'card' }, h('div', { class: 'stat' }, s.countries ?? 0), t('stat.countries'))),
-    h('p', { class: 'muted' }, 'Contract: ', h('span', { class: 'mono' }, s.contract || '-'), ` (${s.network})`),
+    h('p', { class: 'muted' }, `${t('ev.contract')}: `, explorerLink(info?.explorer, 'accountDetails', s.contract || '-'), ` (${s.network})`),
     msg(info?.chainIdentity ? 'ok' : '', t(info?.chainIdentity ? 'chainid.on' : 'chainid.off')),
     h('p', {}, h('a', { href: '#/evidence' }, t('home.evidence'))),
   );
@@ -201,13 +205,15 @@ const explorerLink = (base, kind, value, label = value) =>
   base ? h('a', { href: `${base}/${kind}/${value}`, target: '_blank', rel: 'noopener', class: 'mono' }, label) : h('span', { class: 'mono' }, label);
 
 async function evidencePage() {
-  const e = (await api('/api/evidence')).body;
+  const r = await api('/api/evidence');
+  if (r.status !== 200) return mount(h('h1', {}, t('ev.title')), msg('bad', r.body.error || `HTTP ${r.status}`));
+  const e = r.body;
   const short = (x) => `${x.slice(0, 10)}…${x.slice(-6)}`;
   mount(
     h('h1', {}, t('ev.title')),
     h('p', {}, t('ev.lead')),
     h('div', { class: 'grid' },
-      h('div', { class: 'card' }, h('div', { class: 'stat' }, e.tasks?.length ?? 0), t('ev.tasks')),
+      h('div', { class: 'card' }, h('div', { class: 'stat' }, e.task_count ?? e.tasks?.length ?? 0), t('ev.tasks')),
       h('div', { class: 'card' }, h('div', { class: 'stat' }, e.claims_on_chain ?? 0), t('ev.claims')),
       h('div', { class: 'card' }, h('div', { class: 'muted' }, e.chain_id), h('strong', {}, e.network))),
     h('p', {}, `${t('ev.contract')}: `, explorerLink(e.explorer, 'accountDetails', e.contract || '-')),
@@ -215,10 +221,11 @@ async function evidencePage() {
     e.tasks?.length ? h('table', { class: 'ev' },
       h('tr', {}, [t('ev.task'), t('ev.status'), t('ev.answers'), t('ev.reward'), t('deadline')].map((x) => h('th', {}, x))),
       e.tasks.map((x) => h('tr', {}, h('td', {}, `#${x.id}`), h('td', {}, x.status), h('td', {}, `${x.claimed} / ${x.slots}`), h('td', {}, fmtMec(x.reward_per_slot_umec)), h('td', {}, fmtTime(x.deadline))))) : null,
+    e.task_count > (e.tasks?.length ?? 0) ? h('p', { class: 'muted' }, t('ev.latest', { n: e.tasks.length })) : null,
     h('h2', {}, t('ev.txs')),
     e.recent_txs?.length ? h('table', { class: 'ev' },
       h('tr', {}, [t('ev.time'), t('ev.action'), t('ev.task'), t('ev.tx')].map((x) => h('th', {}, x))),
-      e.recent_txs.map((x) => h('tr', {}, h('td', {}, x.time ? new Date(x.time).toLocaleString(lang === 'zh' ? 'zh-TW' : 'en-GB') : '-'), h('td', {}, x.action), h('td', {}, x.task_id ? `#${x.task_id}` : ''), h('td', {}, explorerLink(e.explorer, 'transactions', x.hash, short(x.hash)))))) : h('p', { class: 'muted' }, '-'),
+      e.recent_txs.map((x) => h('tr', {}, h('td', {}, x.time ? new Date(x.time).toLocaleString(lang === 'zh' ? 'zh-TW' : 'en-GB') : '-'), h('td', {}, x.action), h('td', {}, x.task_id ? `#${x.task_id}` : ''), h('td', {}, explorerLink(e.explorer, 'transactions', x.hash, short(x.hash)))))) : h('p', { class: 'muted' }, t(e.recent_txs ? 'ev.txs.none' : 'ev.txs.unavailable')),
   );
 }
 

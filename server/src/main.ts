@@ -35,7 +35,7 @@ if (onChain && onChain.verifier_pubkey !== secrets.publicKeyB64) {
 const live = (await svc.info()).chainIdentity;
 if (live && cfg.identityRest !== cfg.rest) throw new Error('contract has chain_identity on: BEACON_IDENTITY_NETWORK must match BEACON_NETWORK');
 
-createServer(svc, cfg.webDir).listen(cfg.port, () => {
+createServer(svc, cfg.webDir, { rateLimit: cfg.rateLimit, trustProxy: cfg.trustProxy }).listen(cfg.port, () => {
   console.log(`beacon server on ${cfg.publicUrl} (${cfg.network}, contract ${cfg.contract || 'NOT SET'})`);
   if (Object.keys(cfg.devIdentities).length) console.log('DEVELOPMENT IDENTITIES ACTIVE (testnet only)');
   if (live) console.log('contract checks ME IDs on chain');

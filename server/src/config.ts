@@ -37,6 +37,10 @@ export type Config = {
   aiSummary: { model: string } | null;
   /** Block explorer base URL (`<base>/transactions/<hash>`, `<base>/accountDetails/<address>`), or empty. */
   explorer: string;
+  /** API requests allowed per client address per minute: all requests, and POSTs (which write or call the node). */
+  rateLimit: { perMinute: number; writesPerMinute: number };
+  /** Behind a reverse proxy or tunnel: take the client address from the last X-Forwarded-For entry. */
+  trustProxy: boolean;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -64,6 +68,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     devIdentities: env.BEACON_DEV_IDENTITIES ? JSON.parse(env.BEACON_DEV_IDENTITIES) : {},
     aiSummary: env.BEACON_AI_SUMMARY === 'claude' ? { model: env.BEACON_AI_MODEL ?? 'claude-opus-5-5' } : null,
     explorer: (env.BEACON_EXPLORER ?? (network === 'mainnet' ? 'https://explorer.mec.me' : '')).replace(/\/$/, ''),
+    rateLimit: { perMinute: Number(env.BEACON_RATE_LIMIT ?? 300), writesPerMinute: Number(env.BEACON_WRITE_RATE_LIMIT ?? 60) },
+    trustProxy: env.BEACON_TRUST_PROXY === '1',
   };
 }
 

@@ -110,7 +110,8 @@ docker run -p 8788:8788 -v vv-data:/data -e BEACON_CONTRACT=<address> verified-v
 
 Configuration is by environment variables, listed in `.env.example`. The server refuses to start
 if its signing key is not the contract's `verifier_pubkey`, or if the contract checks ME IDs on
-chain while the backend reads them from another network.
+chain while the backend reads them from another network. API requests are rate limited per client
+address (300 a minute, 60 of them POSTs); behind a reverse proxy set `BEACON_TRUST_PROXY=1`.
 
 ## Deploy
 
@@ -123,7 +124,10 @@ node scripts/deploy.ts --network mainnet --key ../deployer-mainnet.key.json --ad
 
 Mainnet without `--yes` is a dry run that prints the plan and sends nothing. The deployer only pays
 fees (about 0.01 MEC); `--admin` controls configuration and migrations. The mainnet contract checks
-ME IDs on chain unless `--no-chain-identity` is given. The backend key for mainnet lives in
+ME IDs on chain unless `--no-chain-identity` is given; right after deploying, the script asks the
+new contract for the admin's ME ID to show that the on-chain lookup works. `--code-id <n>` reuses
+code that is already stored (it must be byte-identical to `contract/task_escrow.wasm`; testnet
+code 50 is). The backend key for mainnet lives in
 `server/data-mainnet` (run the server with `BEACON_NETWORK=mainnet BEACON_DATA_DIR=data-mainnet`).
 
 ## Status (2026-11-27)
@@ -133,6 +137,6 @@ ME IDs on chain unless `--no-chain-identity` is given. The backend key for mainn
 - Testnet end-to-end: 18/18 checks passed with real transactions through the MCP server, including
   the contract reading a real testnet ME ID and refusing a valid proof from a wallet without one
   (`deployments/testnet-e2e.json`).
-- Tests: contract 11, backend 13, MCP 4.
+- Tests: contract 11, backend 15, MCP 4.
 - Not yet done: mainnet deployment, a public HTTPS host, the ME Pass extension flow tested by a
   person, a live AI summary run (needs an Anthropic API key), mobile (ME Pass Mini App).

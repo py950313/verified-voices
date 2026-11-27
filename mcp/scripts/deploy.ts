@@ -12,6 +12,10 @@
 // The verifier key is the backend's signing key, read from (or created in) the server data dir:
 // server/data for testnet, server/data-mainnet for mainnet. Run the mainnet server with
 // BEACON_DATA_DIR pointing at the same directory.
+//
+// --code-id <n> skips the upload and reuses code that is already stored (for example when an
+// earlier run stored the code but failed before instantiating). After a mainnet deploy the script
+// asks the new contract for the admin's ME ID, which shows that the on-chain DID query works there.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +38,7 @@ const { values: a } = parseArgs({
     network: { type: 'string' }, key: { type: 'string' }, admin: { type: 'string' }, 'data-dir': { type: 'string' },
     wasm: { type: 'string', default: path.join(root, 'contract', 'task_escrow.wasm') },
     migrate: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false },
-    'no-chain-identity': { type: 'boolean', default: false }, 'new-key': { type: 'string' },
+    'no-chain-identity': { type: 'boolean', default: false }, 'new-key': { type: 'string' }, 'code-id': { type: 'string' },
   },
 });
 
@@ -67,10 +71,12 @@ const wasm = fs.readFileSync(a.wasm);
 const balance = (await client.getBalance(address, 'umec')).amount;
 const admin = a.admin ?? address;
 const init = { admin, verifier_pubkey: verifier, max_proof_ttl: 600, chain_identity: chainIdentity, min_kyc_level: 2 };
+const reuse = a['code-id'] ? Number(a['code-id']) : null;
+if (reuse != null && (!Number.isInteger(reuse) || reuse < 1)) throw new Error('--code-id must be a positive integer');
 
 const plan = {
   network, chain_id: live, deployer: address, deployer_balance_umec: balance, wasm: path.relative(root, a.wasm), wasm_bytes: wasm.length,
-  action: a.migrate ? 'upload + migrate existing contract' : 'upload + instantiate', instantiate_msg: a.migrate ? undefined : init,
+  action: `${reuse ? `reuse code ${reuse}` : 'upload'} + ${a.migrate ? 'migrate existing contract' : 'instantiate'}`, instantiate_msg: a.migrate ? undefined : init,
   wasm_admin: admin, verifier_data_dir: path.relative(root, dataDir),
   expected_fee: 'about 0.01 MEC (store ~6.5M gas + instantiate ~0.2M gas at 0.1 umec/gas)',
 };
@@ -81,13 +87,22 @@ if (mainnet && !a.yes) {
 }
 if (BigInt(balance) < 2_000_000n) throw new Error(`deployer ${address} has ${balance} umec; fund it with at least 0.02 MEC first`);
 
-const up = await client.upload(address, wasm, 1.4, 'verified-voices task-escrow');
-console.log(`stored code ${up.codeId} tx ${up.transactionHash}`);
+let up: { codeId: number; transactionHash: string | null };
+if (reuse) {
+  // Reusing code is only safe if it is exactly the wasm in this repo.
+  const stored = await client.getCodeDetails(reuse);
+  if (Buffer.compare(Buffer.from(stored.data), wasm) !== 0) throw new Error(`code ${reuse} on chain is not ${a.wasm}; abort`);
+  up = { codeId: reuse, transactionHash: null };
+} else {
+  const r = await client.upload(address, wasm, 1.4, 'verified-voices task-escrow');
+  up = { codeId: r.codeId, transactionHash: r.transactionHash };
+  console.log(`stored code ${up.codeId} tx ${up.transactionHash} (if a later step fails, re-run with --code-id ${up.codeId})`);
+}
 let out: Record<string, unknown>;
 if (a.migrate) {
   const prev = JSON.parse(fs.readFileSync(depFile, 'utf8'));
   const m = await client.migrate(address, prev.contract, up.codeId, {}, 1.4);
-  out = { ...prev, code_id: up.codeId, store_tx: up.transactionHash, migrate_tx: m.transactionHash, previous_code_id: prev.code_id, migrated_at: new Date().toISOString() };
+  out = { ...prev, code_id: up.codeId, store_tx: up.transactionHash ?? prev.store_tx, migrate_tx: m.transactionHash, previous_code_id: prev.code_id, migrated_at: new Date().toISOString() };
 } else {
   const inst = await client.instantiate(address, up.codeId, init, 'verified-voices-task-escrow', 1.4, { admin });
   out = {
@@ -96,5 +111,15 @@ if (a.migrate) {
   };
 }
 out.contract_config = await client.queryContractSmart(out.contract as string, { config: {} });
+if (chainIdentity) {
+  // Read-only: the contract looks the admin up on ME Hub. A result proves the wasm DID query works
+  // on this network before any task is opened.
+  const seen = await client.queryContractSmart(out.contract as string, { chain_identity: { address: admin } }).catch((e) => ({ error: String(e.message ?? e) }));
+  out.chain_identity_check = { address: admin, result: seen };
+}
 fs.writeFileSync(depFile, JSON.stringify(out, null, 1));
 console.log(out);
+if (chainIdentity && !(out.chain_identity_check as any).result?.did) {
+  console.log(`\nWARNING: the contract could not read an ME ID for ${admin}. If that address has an ME ID, the on-chain DID query is not working ` +
+    'as expected: check with an address that has one before opening tasks, or have the admin send update_config {"chain_identity": false}.');
+}

@@ -8,7 +8,8 @@ import { aggregate } from './results.ts';
 import { summaryInput, type Summarizer } from './summary.ts';
 import { InputError, parseTaskDef, publicDef, qualityProblems, validateAnswers } from './task.ts';
 
-const KYC_RANK: Record<string, number> = { KYC_LEVEL_ONE: 1, KYC_LEVEL_TWO: 2, KYC_LEVEL_THREE: 3 };
+// Same ranks as the contract's `kyc_rank` (contract/src/identity.rs).
+const KYC_RANK: Record<string, number> = { KYC_LEVEL_ONE: 1, KYC_LEVEL_TWO: 2, KYC_LEVEL_THREE: 3, KYC_LEVEL_FOUR: 4, KYC_LEVEL_FIVE: 5 };
 /** Proofs are valid a little under the contract's 600-second limit to leave room for clock skew. */
 const PROOF_TTL = 540;
 
@@ -37,6 +38,39 @@ export function service(d: Deps) {
     return contractCfg.value;
   }
   const summaries = new Map<string, Promise<unknown>>();
+
+  /** Every task in the contract, oldest first (the query pages by 100). */
+  async function allTasks(): Promise<ChainTask[]> {
+    const out: ChainTask[] = [];
+    let start: number | undefined;
+    while (out.length < 5000) {
+      const page = await chain.query<ChainTask[]>({ tasks: { start_after: start, limit: 100 } });
+      out.push(...page);
+      if (page.length < 100) break;
+      start = page[page.length - 1].id;
+    }
+    return out;
+  }
+
+  async function loadEvidence() {
+    const c = await contractConfig();
+    const tasks = cfg.contract ? await allTasks() : [];
+    // Some nodes run without a transaction index; the page then says the list is unavailable.
+    const txs = chain.contractTxs ? await chain.contractTxs(20).catch(() => null) : null;
+    return {
+      network: cfg.network,
+      chain_id: cfg.chainId,
+      contract: cfg.contract,
+      chain_identity: c?.chain_identity === true,
+      explorer: cfg.explorer,
+      task_count: tasks.length,
+      claims_on_chain: tasks.reduce((n, x) => n + x.claimed, 0),
+      // Newest first; the totals above cover every task.
+      tasks: tasks.slice(-50).reverse().map((x) => ({ id: x.id, slots: x.slots, claimed: x.claimed, reward_per_slot_umec: x.reward_per_slot, status: x.status, created_at: x.created_at, deadline: x.deadline })),
+      recent_txs: txs,
+    };
+  }
+  let evidenceCache: { at: number; value: ReturnType<typeof loadEvidence> } | null = null;
 
   async function chainTask(taskId: number): Promise<ChainTask> {
     return chain.query<ChainTask>({ task: { task_id: taskId } });
@@ -267,19 +301,14 @@ export function service(d: Deps) {
 
     /** Public, on-chain evidence of real use: contract settings, tasks and recent transactions. */
     async evidence() {
-      const c = await contractConfig();
-      const tasks = await chain.query<ChainTask[]>({ tasks: { limit: 100 } }).catch(() => [] as ChainTask[]);
-      const txs = chain.contractTxs ? await chain.contractTxs(20).catch(() => []) : [];
-      return {
-        network: cfg.network,
-        chain_id: cfg.chainId,
-        contract: cfg.contract,
-        chain_identity: c?.chain_identity === true,
-        explorer: cfg.explorer,
-        tasks: tasks.map((x) => ({ id: x.id, slots: x.slots, claimed: x.claimed, reward_per_slot_umec: x.reward_per_slot, status: x.status, created_at: x.created_at, deadline: x.deadline })),
-        claims_on_chain: tasks.reduce((n, x) => n + x.claimed, 0),
-        recent_txs: txs,
-      };
+      // Anyone can call this, so the node is asked at most once every 15 seconds. A failed read is
+      // reported (never shown as "0 tasks") and not cached.
+      if (!evidenceCache || now() - evidenceCache.at >= 15) {
+        const value = loadEvidence();
+        evidenceCache = { at: now(), value };
+        value.catch(() => { if (evidenceCache?.value === value) evidenceCache = null; });
+      }
+      return evidenceCache.value;
     },
 
     closeMsg(taskId: number, token: unknown) {

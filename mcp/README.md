@@ -7,6 +7,8 @@ Tools: `create_task`, `get_task_status`, `get_results`, `close_task`, `budget_st
 Guards, in order:
 1. The agent wallet holds only the budget, so its balance is the hard limit.
 2. `AGENT_BUDGET_MEC` with a ledger written before each payment; concurrent calls queue up.
+   Transaction fees count against it (0.001 MEC is held back while a payment is out), and the
+   escrow `close_task` refunds from the agent's own tasks goes back into it.
 3. Every 402 response is recomputed from the agent's own request: chain, the pinned
    `BEACON_CONTRACT`, slots, reward, deadline and funds must all match, or nothing is paid.
 4. Respondent free text is returned inside `<untrusted_respondent_text>` so the model treats it as data.

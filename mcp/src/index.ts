@@ -12,7 +12,7 @@ import { SigningCosmWasmClient } from '@cosmjs/cosmwasm-stargate';
 import { DirectSecp256k1HdWallet, type OfflineDirectSigner } from '@cosmjs/proto-signing';
 import { GasPrice } from '@cosmjs/stargate';
 import { z } from 'zod';
-import { certainlyNotPaid, checkPayment, countSignatures, deadlineFor, fmtMec, JsonFile, lazy, Ledger, mecToUmec, orderDetails, readMnemonic, untrusted } from './agent.ts';
+import { certainlyNotPaid, checkPayment, countSignatures, deadlineFor, feeFor, fmtMec, JsonFile, lazy, Ledger, mecToUmec, orderDetails, readMnemonic, untrusted } from './agent.ts';
 
 const API = (process.env.BEACON_API ?? 'http://localhost:8788').replace(/\/$/, '');
 const CHAIN_ID = process.env.BEACON_CHAIN_ID ?? 'mechain_400-1';
@@ -46,7 +46,8 @@ const getSigner = lazy(async () => {
 });
 
 async function call(pathname: string, init: RequestInit = {}) {
-  const r = await fetch(API + pathname, { ...init, headers: { 'content-type': 'application/json', ...(init.headers ?? {}) } });
+  // A backend that stops answering must not hang the tool call (and, during create_task, the payment flow).
+  const r = await fetch(API + pathname, { signal: AbortSignal.timeout(30_000), ...init, headers: { 'content-type': 'application/json', ...(init.headers ?? {}) } });
   return { status: r.status, body: (await r.json().catch(() => ({}))) as any };
 }
 
@@ -110,7 +111,7 @@ server.registerTool('create_task', {
     try {
       pending.set(orderId, saved);
       const r = await client.execute(address, CONTRACT, pay.msg, 'auto', 'verified-voices create_task', pay.funds);
-      return { tx: r.transactionHash };
+      return { tx: r.transactionHash, feeUmec: feeFor(r.gasWanted) };
     } catch (e) {
       // Nothing signed, refused at CheckTx or failed in the block: no escrow funds moved, so the
       // reservation is released. A failure after signing that is none of those (timeout, lost
@@ -188,7 +189,10 @@ server.registerTool('close_task', {
   const { client, address } = await getSigner();
   const r = await client.execute(address, CONTRACT, { close: { task_id } }, 'auto', 'verified-voices close_task');
   const refund = r.events.flatMap((e) => e.attributes).find((x) => x.key === 'refund')?.value ?? '0';
-  return text({ task_id, tx: r.transactionHash, refunded: fmtMec(refund) });
+  // Only escrow this agent paid (a task it holds a results token for) goes back into its budget.
+  const ours = String(task_id) in tokens.read();
+  ledger.closed(r.transactionHash, feeFor(r.gasWanted), ours && /^\d+$/.test(refund) ? BigInt(refund) : 0n, task_id);
+  return text({ task_id, tx: r.transactionHash, refunded: fmtMec(refund), budget_remaining: fmtMec(ledger.remaining()) });
 });
 
 server.registerTool('budget_status', {

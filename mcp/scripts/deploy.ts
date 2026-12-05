@@ -3,6 +3,7 @@
 //   node scripts/deploy.ts --network testnet --key <file> [--migrate]
 //   node scripts/deploy.ts --network mainnet --key <file> --admin <me1 cold wallet> [--yes]
 //   node scripts/deploy.ts --new-key <file>          # make a fresh deployer key and print its address
+//   add --new-contract to deploy again on a network that already has a record (kept as a dated copy)
 //
 // Mainnet without --yes is a dry run: it prints what would be sent and the expected fee, and sends
 // nothing. The deployer key only pays fees (about 0.015 MEC); `--admin` (the user's own ME Pass or
@@ -39,6 +40,7 @@ const { values: a } = parseArgs({
     wasm: { type: 'string', default: path.join(root, 'contract', 'task_escrow.wasm') },
     migrate: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false },
     'no-chain-identity': { type: 'boolean', default: false }, 'new-key': { type: 'string' }, 'code-id': { type: 'string' },
+    'new-contract': { type: 'boolean', default: false },
   },
 });
 
@@ -64,7 +66,9 @@ const chainIdentity = !a['no-chain-identity'] && mainnet;
 const { mnemonic } = JSON.parse(fs.readFileSync(a.key, 'utf8'));
 const wallet = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, { prefix: 'me' });
 const [{ address }] = await wallet.getAccounts();
-const client = await SigningCosmWasmClient.connectWithSigner(net.rpc, wallet, { gasPrice: GasPrice.fromString(GAS_PRICE) });
+// Storing ~1 MB of wasm can take longer than the 60 s default to land in a block; a timeout there
+// would throw after the code (or contract) is already on chain and before it is recorded.
+const client = await SigningCosmWasmClient.connectWithSigner(net.rpc, wallet, { gasPrice: GasPrice.fromString(GAS_PRICE), broadcastTimeoutMs: 300_000 });
 const live = await client.getChainId();
 if (live !== net.chainId) throw new Error(`RPC is on ${live}, expected ${net.chainId}; abort`);
 const wasm = fs.readFileSync(a.wasm);
@@ -78,6 +82,13 @@ if (reuse != null && (!Number.isInteger(reuse) || reuse < 1)) throw new Error('-
 // the contract's wasm admin can migrate it. On mainnet that is the --admin wallet, not this key.
 let prev: Record<string, any> | null = null;
 let migrateSigner: { wasm_admin: string | undefined; signer_is_admin: boolean } | undefined;
+// Without --migrate an existing record means this network already has the contract: a second one
+// would be instantiated and the record of the first overwritten. --new-contract keeps the old record
+// under a dated name and deploys a new contract on purpose.
+if (!a.migrate && fs.existsSync(depFile) && !a['new-contract']) {
+  throw new Error(`${path.relative(root, depFile)} already records a contract on ${network}. Use --migrate to upgrade it, ` +
+    'or --new-contract to deploy another one (the old record is kept as a dated copy). Nothing was sent.');
+}
 if (a.migrate) {
   if (!fs.existsSync(depFile)) throw new Error(`--migrate needs ${depFile} (the record of the contract to migrate)`);
   prev = JSON.parse(fs.readFileSync(depFile, 'utf8'));
@@ -131,6 +142,11 @@ if (prev) {
 }
 // The transaction is on chain now. Record it before the read-only checks below, so a node timeout
 // there cannot lose the contract address (and lead to a second deployment on a re-run).
+if (!prev && fs.existsSync(depFile)) {
+  const kept = depFile.replace(/\.json$/, `.replaced-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+  fs.renameSync(depFile, kept);
+  console.log(`previous record kept as ${path.relative(root, kept)}`);
+}
 const save = () => fs.writeFileSync(depFile, JSON.stringify(out, null, 1));
 save();
 console.log(`contract ${out.contract} recorded in ${path.relative(root, depFile)}`);

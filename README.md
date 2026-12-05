@@ -82,6 +82,10 @@ the holder of the secret can turn it into a results token.
   would reveal the answers the floor hides.
 - A consent notice (purpose, recipients including overseas creators, retention, rights) is shown
   before answering. Answers are deleted 90 days after the task deadline.
+- A respondent's request to delete their answers is handled on the backend host with
+  `node src/erase-respondent.ts --address me1...` (from `server/`; a dry run unless `--yes`). It
+  deletes their answers, country and address and the AI summaries made from them; the chain's
+  public record that the address claimed the task stays.
 - Development identities (for testnet without real ME IDs) are refused at startup on mainnet.
 - AI summaries are off unless `BEACON_AI_SUMMARY=claude`. When on, only text from groups the
   creator can already see is sent, after removing e-mails, phone and ID numbers, addresses, links
@@ -140,7 +144,9 @@ new contract for the admin's ME ID to show that the on-chain lookup works. `--co
 code that is already stored (it must be byte-identical to `contract/task_escrow.wasm`; testnet
 code 50 is). The contract address is written to `deployments/<network>.json` as soon as the
 transaction succeeds, before the read-only checks. `--migrate` is checked before anything is paid:
-it needs that record, and the signing key must be the contract's wasm admin. The backend key for mainnet lives in
+it needs that record, and the signing key must be the contract's wasm admin. Without `--migrate`
+an existing record stops the script before anything is sent, so a re-run cannot deploy a second
+contract by mistake; `--new-contract` deploys another one and keeps the old record as a dated copy. The backend key for mainnet lives in
 `server/data-mainnet` (run the server with `BEACON_NETWORK=mainnet BEACON_DATA_DIR=data-mainnet`).
 
 ## Status (2026-11-27)
@@ -150,6 +156,6 @@ it needs that record, and the signing key must be the contract's wasm admin. The
 - Testnet end-to-end: 18/18 checks passed with real transactions through the MCP server, including
   the contract reading a real testnet ME ID and refusing a valid proof from a wallet without one
   (`deployments/testnet-e2e.json`).
-- Tests: contract 11, backend 33, MCP 15.
+- Tests: contract 11, backend 34, MCP 16.
 - Not yet done: mainnet deployment, a public HTTPS host, the ME Pass extension flow tested by a
   person, a live AI summary run (needs an Anthropic API key), mobile (ME Pass Mini App).

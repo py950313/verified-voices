@@ -89,6 +89,17 @@ export function certainlyNotPaid(signed: boolean, e: unknown): boolean {
  * to disk: an MCP client starts one server process per session, and a process that wrote its own
  * copy from memory would drop the entries another session added.
  */
+/**
+ * Writes the whole file through a temporary file and a rename, so a crash or a full disk in the
+ * middle leaves the previous version instead of a cut-off file that no longer parses (which would
+ * lose the ledger, the results tokens or an order that was paid but not yet confirmed).
+ */
+export function writeAtomic(file: string, data: string) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, data, { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
 export class JsonFile<T> {
   file: string;
 
@@ -102,13 +113,13 @@ export class JsonFile<T> {
   }
 
   set(key: string, value: T) {
-    fs.writeFileSync(this.file, JSON.stringify({ ...this.read(), [key]: value }), { mode: 0o600 });
+    writeAtomic(this.file, JSON.stringify({ ...this.read(), [key]: value }));
   }
 
   delete(key: string) {
     const all = this.read();
     delete all[key];
-    fs.writeFileSync(this.file, JSON.stringify(all), { mode: 0o600 });
+    writeAtomic(this.file, JSON.stringify(all));
   }
 }
 
@@ -137,7 +148,12 @@ export function checkPayment(p: Payment, intent: Intent, pinned: { chainId: stri
   return expected;
 }
 
-type LedgerEntry = { at: string; kind: 'reserve' | 'paid' | 'released'; umec: string; order_id: string; tx?: string; task_id?: number };
+type LedgerEntry = { at: string; kind: 'reserve' | 'paid' | 'released' | 'fee' | 'refund'; umec: string; order_id: string; tx?: string; task_id?: number };
+
+/** Held back for the transaction fee while a payment is out (a create_task costs about 0.0003 MEC). */
+export const FEE_RESERVE_UMEC = 100_000n;
+/** The fee the chain takes for a transaction sent with gas 'auto' at 0.1 umec per unit of gas. */
+export const feeFor = (gasWanted: bigint | number) => (BigInt(gasWanted) + 9n) / 10n;
 
 /**
  * Spending record with a hard cap. The cap here is the second line of defence: the first is that
@@ -149,9 +165,12 @@ export class Ledger {
   budget: bigint;
   private chain: Promise<unknown> = Promise.resolve();
 
-  constructor(file: string, budgetUmec: string) {
+  feeReserve: bigint;
+
+  constructor(file: string, budgetUmec: string, feeReserveUmec: bigint = FEE_RESERVE_UMEC) {
     this.file = file;
     this.budget = BigInt(budgetUmec);
+    this.feeReserve = feeReserveUmec;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     if (!fs.existsSync(file)) fs.writeFileSync(file, '[]');
   }
@@ -166,6 +185,10 @@ export class Ledger {
     for (const e of this.entries()) byOrder.set(e.order_id, [...(byOrder.get(e.order_id) ?? []), e]);
     let s = 0n;
     for (const list of byOrder.values()) {
+      // Fees of transactions that move no escrow (close_task), and escrow refunded by closing a
+      // task, are entries of their own; a refund gives its amount back to the budget.
+      s += list.reduce((a, e) => a + (e.kind === 'fee' ? BigInt(e.umec) : e.kind === 'refund' ? -BigInt(e.umec) : 0n), 0n);
+      if (list.every((e) => e.kind === 'fee' || e.kind === 'refund')) continue;
       if (list.some((e) => e.kind === 'released')) continue;
       s += BigInt(list.find((e) => e.kind === 'paid')?.umec ?? list.find((e) => e.kind === 'reserve')?.umec ?? '0');
     }
@@ -179,23 +202,32 @@ export class Ledger {
   private append(e: Omit<LedgerEntry, 'at'>) {
     const all = this.entries();
     all.push({ at: new Date().toISOString(), ...e });
-    fs.writeFileSync(this.file, JSON.stringify(all, null, 1));
+    writeAtomic(this.file, JSON.stringify(all, null, 1));
   }
 
-  /** Runs `pay` only if `amount` fits the budget; serialised so concurrent calls queue up. */
-  async spend<T extends { tx: string }>(orderId: string, amount: bigint, pay: () => Promise<T>): Promise<T> {
+  /** Records a close_task: its fee is spent, the escrow it refunded is back in the budget. */
+  closed(tx: string, feeUmec: bigint, refundUmec: bigint, taskId: number) {
+    this.append({ kind: 'fee', umec: feeUmec.toString(), order_id: `fee:${tx}`, tx, task_id: taskId });
+    if (refundUmec > 0n) this.append({ kind: 'refund', umec: refundUmec.toString(), order_id: `refund:${tx}`, tx, task_id: taskId });
+  }
+
+  /**
+   * Runs `pay` only if `amount` and a fee allowance fit the budget; serialised so concurrent calls
+   * queue up. The paid entry records the amount plus the fee `pay` reports.
+   */
+  async spend<T extends { tx: string; feeUmec?: bigint }>(orderId: string, amount: bigint, pay: () => Promise<T>): Promise<T> {
     const run = async () => {
       // spent() counts each order id once, so an id the server repeats (or leaves out) would let
       // later payments go uncounted. An order is paid at most once.
       if (typeof orderId !== 'string' || !orderId) throw new Error('refusing to pay: the order has no id');
       if (this.entries().some((e) => e.order_id === orderId)) throw new Error(`refusing to pay: order ${orderId} is already in the ledger`);
-      if (amount > this.remaining()) {
-        throw new Error(`over budget: needs ${fmtMec(amount)}, remaining ${fmtMec(this.remaining())} of ${fmtMec(this.budget)}`);
+      if (amount + this.feeReserve > this.remaining()) {
+        throw new Error(`over budget: needs ${fmtMec(amount)} plus up to ${fmtMec(this.feeReserve)} in fees, remaining ${fmtMec(this.remaining())} of ${fmtMec(this.budget)}`);
       }
-      this.append({ kind: 'reserve', umec: amount.toString(), order_id: orderId });
+      this.append({ kind: 'reserve', umec: (amount + this.feeReserve).toString(), order_id: orderId });
       try {
         const r = await pay();
-        this.append({ kind: 'paid', umec: amount.toString(), order_id: orderId, tx: r.tx });
+        this.append({ kind: 'paid', umec: (amount + (r.feeUmec ?? 0n)).toString(), order_id: orderId, tx: r.tx });
         return r;
       } catch (e) {
         // Only release when the transaction certainly did not go out; an unknown outcome stays reserved.

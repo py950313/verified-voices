@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { certainlyNotPaid, checkPayment, countSignatures, deadlineFor, fmtMec, JsonFile, lazy, Ledger, mecToUmec, orderDetails, readMnemonic, untrusted, type Payment } from '../src/agent.ts';
+import { certainlyNotPaid, checkPayment, countSignatures, deadlineFor, feeFor, fmtMec, JsonFile, lazy, Ledger, mecToUmec, orderDetails, readMnemonic, untrusted, type Payment } from '../src/agent.ts';
 
 const pinned = { chainId: 'mechain_400-1', contract: 'me1pinned' };
 const intent = { slots: 10, rewardPerSlotUmec: '1000000', deadline: 2_000_000_000 };
@@ -41,7 +41,7 @@ test('checkPayment pays only what the agent intended, to the pinned contract', (
 
 test('ledger enforces the cap across concurrent spends and keeps unknown outcomes reserved', async () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-')), 'l.json');
-  const l = new Ledger(file, '25');
+  const l = new Ledger(file, '25', 0n);
   const slow = () => new Promise<{ tx: string }>((ok) => setTimeout(() => ok({ tx: 'T' }), 20));
   const results = await Promise.allSettled([l.spend('a', 10n, slow), l.spend('b', 10n, slow), l.spend('c', 10n, slow)]);
   assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'fulfilled', 'rejected']);
@@ -66,7 +66,7 @@ test('untrusted wrapper cannot be closed from inside', () => {
 
 test('ledger counts every payment: an order id is paid at most once', async () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-')), 'l.json');
-  const l = new Ledger(file, '25');
+  const l = new Ledger(file, '25', 0n);
   const pay = async () => ({ tx: 'T' });
   await l.spend('same', 10n, pay);
   // A server that repeats an order id must not get a second payment that spent() would not count.
@@ -100,7 +100,7 @@ test('a failed payment is released only when no funds can have moved', async () 
   assert.equal(s.count(), 1);
 
   // Together with the ledger: the dropped connection after signing keeps the amount reserved.
-  const l = new Ledger(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-')), 'l.json'), '25');
+  const l = new Ledger(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-')), 'l.json'), '25', 0n);
   const attempt = (signs: boolean, err: Error) => l.spend(`o-${signs}-${err.message.length}`, 10n, async () => {
     const before = s.count();
     try {
@@ -209,4 +209,20 @@ test('key file errors never quote the key', () => {
   const ok = path.join(dir, 'ok.json');
   fs.writeFileSync(ok, JSON.stringify({ mnemonic: words }));
   assert.equal(readMnemonic(ok), words);
+});
+
+// Protects the spending cap from fees and refunds: a payment holds back a fee allowance while it is
+// out and then counts the real fee; closing a task counts its fee and gives the refunded escrow back.
+test('ledger counts transaction fees and credits refunds', async () => {
+  const l = new Ledger(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-')), 'l.json'), '1000', 100n);
+  await assert.rejects(l.spend('o0', 901n, async () => ({ tx: 'T0' })), /over budget.*in fees/);
+  let during = 0n;
+  await l.spend('o1', 500n, async () => { during = l.remaining(); return { tx: 'T1', feeUmec: 7n }; });
+  assert.equal(during, 400n, 'amount and fee allowance held while the payment is out');
+  assert.equal(l.remaining(), 493n);
+  l.closed('C1', 3n, 200n, 1);
+  assert.equal(l.remaining(), 690n);
+  l.closed('C2', 3n, 0n, 2);
+  assert.equal(l.remaining(), 687n);
+  assert.equal(feeFor(279_999n), 28_000n);
 });

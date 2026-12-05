@@ -124,6 +124,41 @@ export class Store {
     this.db.prepare('INSERT OR REPLACE INTO summaries (task_id, cache_key, body, created_at) VALUES (?, ?, ?, ?)').run(taskId, key, body, now);
   }
 
+  /**
+   * A respondent's deletion request: every answer given with this ME ID (or from this address) is
+   * deleted, with the AI summaries of those tasks, which were made from them. The chain keeps its
+   * public record that the address claimed the task, and that record (not this table) is what stops
+   * a second answer to the same task. With `withScore` the quality score and failed attempts kept
+   * against the ME ID go too; without it they stay, as they are what keeps a respondent whose
+   * answers were rejected from starting over. `dryRun` reports the same counts and deletes nothing.
+   */
+  eraseRespondent(who: { did?: string; address?: string }, withScore = false, dryRun = false): { answers: number; tasks: number[]; dids: string[] } {
+    if (!who.did && !who.address) throw new Error('need a DID or an address');
+    const where = 'did = ? OR address = ?';
+    const args = [who.did ?? '', who.address ?? ''];
+    this.db.exec('BEGIN');
+    try {
+      const rows = this.db.prepare(`SELECT DISTINCT task_id, did FROM submissions WHERE ${where}`).all(...args) as { task_id: number; did: string }[];
+      const tasks = [...new Set(rows.map((r) => r.task_id))];
+      const dids = [...new Set([...rows.map((r) => r.did), ...(who.did ? [who.did] : [])])];
+      const r = this.db.prepare(`DELETE FROM submissions WHERE ${where}`).run(...args);
+      for (const t of tasks) this.db.prepare('DELETE FROM summaries WHERE task_id = ?').run(t);
+      if (withScore) {
+        for (const d of dids) {
+          this.db.prepare('DELETE FROM credit WHERE did = ?').run(d);
+          this.db.prepare('DELETE FROM credit_events WHERE did = ?').run(d);
+          this.db.prepare('DELETE FROM failed_attempts WHERE did = ?').run(d);
+        }
+      }
+      // A dry run counts what would go and changes nothing.
+      this.db.exec(dryRun ? 'ROLLBACK' : 'COMMIT');
+      return { answers: Number(r.changes), tasks, dids };
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
   /** Retention: raw answers (and summaries made from them) of tasks whose deadline passed more than `days` ago are deleted. */
   purge(now: number, days: number): number {
     const cutoff = now - days * 86400;

@@ -321,6 +321,7 @@ test('config: custom REST also serves ME IDs, empty values keep defaults, bad nu
   assert.equal(c.trustProxy, 0);
   const other = loadConfig({ BEACON_NETWORK: 'testnet', BEACON_IDENTITY_NETWORK: 'mainnet', BEACON_REST: 'https://my-node.example:1317' } as any);
   assert.equal(other.identityRest, 'http://118.175.0.247:11317', 'another identity network keeps its own node');
+  assert.throws(() => loadConfig({ BEACON_NETWORK: 'mainnet', BEACON_IDENTITY_NETWORK: 'testnet' } as any), /mainnet ME IDs/, 'mainnet rewards for testnet ME IDs');
   assert.equal(loadConfig({ BEACON_TRUST_PROXY: '2' } as any).trustProxy, 2);
   for (const bad of ['300 # per minute', '0', '-5', '1.5', 'abc']) {
     assert.throws(() => loadConfig({ BEACON_RATE_LIMIT: bad } as any), /BEACON_RATE_LIMIT/, bad);
@@ -658,4 +659,29 @@ test('retention: purge deletes answers and summaries of tasks past the period, n
   assert.ok(store.submissionByHash('unclaimed2'));
   assert.equal(store.getSummary(2, 'k'), '{}');
   assert.equal(store.purge(now, 90), 0);
+});
+
+// Protects the deletion promise in the consent notice: a respondent's answers (and summaries made
+// from them) go, other respondents' stay, and a dry run deletes nothing.
+test('erase a respondent: answers and summaries of their tasks go, a dry run changes nothing', () => {
+  const st = new Store(':memory:');
+  const sub = (task_id: number, did: string, address: string, h: string) => st.insertSubmission({ task_id, did, address, region: 'twn', answers: { q: 0 }, answer_hash: h, low_quality: false, created_at: 1, ai_notice: true });
+  sub(1, 'd1', 'me1aaa', 'h1'); sub(2, 'd1', 'me1aaa', 'h2'); sub(1, 'd2', 'me1bbb', 'h3');
+  st.putSummary(1, 'k', '{}', 1); st.putSummary(3, 'k', '{}', 1);
+  st.applyCredit('d1', 1, -20, 100, 1);
+  const count = () => (st.db.prepare('SELECT COUNT(*) AS n FROM submissions').get() as { n: number }).n;
+  const dry = st.eraseRespondent({ address: 'me1aaa' }, true, true);
+  assert.equal(dry.answers, 2);
+  assert.equal(count(), 3, 'dry run deletes nothing');
+  assert.equal(st.credit('d1', 100), 80);
+  const r = st.eraseRespondent({ address: 'me1aaa' });
+  assert.deepEqual([r.answers, r.tasks.sort()], [2, [1, 2]]);
+  assert.equal(count(), 1);
+  assert.equal(st.submissionByHash('h3')?.did, 'd2');
+  assert.equal(st.getSummary(1, 'k'), undefined, 'summary made from the deleted answer is gone');
+  assert.equal(st.getSummary(3, 'k'), '{}');
+  assert.equal(st.credit('d1', 100), 80, 'quality score kept without withScore');
+  st.eraseRespondent({ did: 'd1' }, true);
+  assert.equal(st.credit('d1', 100), 100);
+  assert.throws(() => st.eraseRespondent({}), /DID or an address/);
 });

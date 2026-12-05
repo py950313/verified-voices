@@ -66,6 +66,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const n = NETWORKS[network];
   const identityNet = (opt(env.BEACON_IDENTITY_NETWORK) ?? network) as NetworkName;
   if (!(identityNet in NETWORKS)) throw new Error('BEACON_IDENTITY_NETWORK must be testnet or mainnet');
+  // Testnet ME IDs are not checked people; paying mainnet MEC for them would defeat the point. The
+  // reverse (testnet tasks, real mainnet ME IDs) is how the ME Pass flow is tried out, so it stays.
+  if (network === 'mainnet' && identityNet !== 'mainnet') throw new Error('BEACON_NETWORK=mainnet needs mainnet ME IDs: leave BEACON_IDENTITY_NETWORK unset or set it to mainnet');
   const port = int(env, 'PORT', 8788, 1, 65535);
   // A level name the eligibility check does not know would quietly count as level two.
   const requiredKycLevel = opt(env.BEACON_REQUIRED_KYC) ?? 'KYC_LEVEL_TWO';

@@ -151,11 +151,11 @@ test('create_task: budget and order secret in each payment outcome', { timeout: 
     assert.deepEqual(kinds('order-3'), ['reserve']);
     assert.equal(readState('pending.json')['order-3'].secret, 'secret-3');
     let b = await budget();
-    assert.deepEqual([b.remaining, b.orders_awaiting_confirmation, b.tasks_confirmed_now], ['0.07 MEC', 1, undefined]);
+    assert.deepEqual([b.remaining, b.orders_awaiting_confirmation, b.tasks_confirmed_now], ['0.069 MEC', 1, undefined]);
     // It did land. The next budget_status confirms the order with the saved secret.
     server.confirmAnswers.set('order-3', () => [200, { task_id: 11, token: 'token-11', task_url: 'http://local/#/task/11' }]);
     b = await budget();
-    assert.deepEqual([b.remaining, b.orders_awaiting_confirmation, b.tasks_confirmed_now], ['0.07 MEC', undefined, [11]]);
+    assert.deepEqual([b.remaining, b.orders_awaiting_confirmation, b.tasks_confirmed_now], ['0.069 MEC', undefined, [11]]);
     assert.deepEqual(readState('tokens.json'), { 11: 'token-11' });
     assert.deepEqual(readState('pending.json'), {});
     node.search = 'found';
@@ -166,7 +166,7 @@ test('create_task: budget and order secret in each payment outcome', { timeout: 
     const paid = await create(3);
     assert.ok(!paid.error, paid.text);
     const out = JSON.parse(paid.text);
-    assert.deepEqual([out.task_id, out.paid, out.budget_remaining], [12, '0.03 MEC', '0.04 MEC']);
+    assert.deepEqual([out.task_id, out.paid, out.budget_remaining], [12, '0.03 MEC', '0.03872 MEC']);
     assert.ok(sent.has(out.tx));
     assert.deepEqual(kinds('order-4'), ['reserve', 'paid']);
     assert.equal(server.confirmCalls.get('order-4'), 2);
@@ -175,7 +175,7 @@ test('create_task: budget and order secret in each payment outcome', { timeout: 
 
     // 5. The reservation kept in step 3 counts against the cap like a payment.
     const over = await create(5);
-    assert.ok(over.error && /over budget: needs 0.05 MEC, remaining 0.04 MEC of 0.1 MEC/.test(over.text), over.text);
+    assert.ok(over.error && /over budget: needs 0.05 MEC plus up to 0.001 MEC in fees, remaining 0.03872 MEC of 0.1 MEC/.test(over.text), over.text);
     assert.equal(node.broadcasts, 2);
   } finally {
     await mcp.close();

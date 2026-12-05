@@ -169,5 +169,9 @@ contract by mistake; `--new-contract` deploys another one and keeps the old reco
   wallet without one (`chain_identity` switched on for that check). The respondents were labelled
   development identities and the k floor was set to 1 for the run (`deployments/testnet-e2e.json`).
 - Tests: contract 11, backend 39, MCP 17.
-- Not yet done: mainnet deployment, a public HTTPS host, the ME Pass extension flow tested by a
-  person, a live AI summary run (needs an Anthropic API key), mobile (ME Pass Mini App).
+- ME Pass extension flow (2026-12-06, task 12): create and pay, answer with a retry, claim, view
+  results and close with refund, all signed in the real extension in a desktop browser (driven by
+  an agent; the respondent was a labelled development identity on a local testnet backend).
+- Public testnet site behind a Cloudflare tunnel (temporary URL; see the submission notes).
+- Not yet done: mainnet deployment (the public mainnet node is behind), a live AI summary run
+  (needs an Anthropic API key), mobile (ME Pass Mini App).

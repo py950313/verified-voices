@@ -93,7 +93,7 @@ test('create_task: budget and order secret in each payment outcome', { timeout: 
       const total = (BigInt(o.reward_per_slot_umec) * BigInt(o.slots)).toString();
       return send(402, {
         order_id: `order-${n}`, secret: `secret-${n}`,
-        payment: { chain_id: 'mechain_400-1', contract: address, msg: { create_task: { slots: o.slots, reward_per_slot: o.reward_per_slot_umec, deadline: o.deadline, order_commit: 'a'.repeat(64), meta_hash: 'b'.repeat(64) } }, funds: [{ denom: 'umec', amount: total }], total_umec: total },
+        payment: { chain_id: 'mechain_400-1', contract: address, msg: { create_task: { slots: o.slots, reward_per_slot: o.reward_per_slot_umec, deadline: o.deadline, order_commit: crypto.createHash('sha256').update(`secret-${n}`).digest('hex'), meta_hash: 'b'.repeat(64) } }, funds: [{ denom: 'umec', amount: total }], total_umec: total },
         confirm: { method: 'POST', path: `/api/orders/order-${n}/confirm` },
       });
     }

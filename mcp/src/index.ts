@@ -127,7 +127,10 @@ server.registerTool('create_task', {
   });
   pending.set(orderId, { ...saved, tx });
   let last: { status: number; body: any } = { status: 0, body: {} };
-  for (let i = 0; i < 20; i++) {
+  // Bounded by the clock, not by attempts: an MCP client that times the call out would show a
+  // failure and invite a second payment. After this the order is left for budget_status.
+  const until = Date.now() + 45_000;
+  while (Date.now() < until) {
     last = await confirm(orderId, saved);
     if (last.status === 200) {
       return text({ task_id: last.body.task_id, share_url: last.body.task_url, paid: fmtMec(amount), tx, budget_remaining: fmtMec(ledger.remaining()), agent_address: address });
@@ -187,10 +190,12 @@ server.registerTool('close_task', {
   inputSchema: { task_id: z.number().int() },
 }, async ({ task_id }) => {
   const { client, address } = await getSigner();
+  // The contract refunds the task's creator, whoever closes it. Only a refund to this wallet goes
+  // back into the budget, decided from contract state, not from what the backend said.
+  const onChain = await client.queryContractSmart(CONTRACT, { task: { task_id } }).catch(() => null) as { creator?: string } | null;
   const r = await client.execute(address, CONTRACT, { close: { task_id } }, 'auto', 'verified-voices close_task');
   const refund = r.events.flatMap((e) => e.attributes).find((x) => x.key === 'refund')?.value ?? '0';
-  // Only escrow this agent paid (a task it holds a results token for) goes back into its budget.
-  const ours = String(task_id) in tokens.read();
+  const ours = onChain?.creator === address;
   ledger.closed(r.transactionHash, feeFor(r.gasWanted), ours && /^\d+$/.test(refund) ? BigInt(refund) : 0n, task_id);
   return text({ task_id, tx: r.transactionHash, refunded: fmtMec(refund), budget_remaining: fmtMec(ledger.remaining()) });
 });

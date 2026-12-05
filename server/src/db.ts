@@ -76,6 +76,14 @@ export class Store {
       | { task_id: number; order_id: string; def: string; created_at: number; deadline: number } | undefined;
     return r && { ...r, def: JSON.parse(r.def) as TaskDef };
   }
+  /** Public counts for the home page: tasks, claimed answers and countries (not the unlabelled group). */
+  stats(): { tasks: number; verified_answers: number; countries: number } {
+    const r = this.db.prepare(`SELECT (SELECT COUNT(*) FROM tasks) AS tasks,
+      (SELECT COUNT(*) FROM submissions WHERE claimed_at IS NOT NULL) AS verified_answers,
+      (SELECT COUNT(DISTINCT region) FROM submissions WHERE claimed_at IS NOT NULL AND region != '' AND region != 'me_earth') AS countries`).get() as
+      { tasks: number; verified_answers: number; countries: number };
+    return { tasks: Number(r.tasks), verified_answers: Number(r.verified_answers), countries: Number(r.countries) };
+  }
   listTaskIds(): number[] {
     return (this.db.prepare('SELECT task_id FROM tasks ORDER BY task_id DESC LIMIT 200').all() as { task_id: number }[]).map((r) => r.task_id);
   }

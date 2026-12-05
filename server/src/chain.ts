@@ -76,7 +76,7 @@ export function restChain(cfg: Config): Chain {
       const k = await getJson(`${cfg.identityRest}/metaearth/kyc/KYC?did=${encodeURIComponent(info.did)}`);
       if (k.body == null || typeof k.body !== 'object') throw new Error(`ME ID country lookup failed (HTTP ${k.status})`);
       if (k.body.kyc?.data) region = Buffer.from(k.body.kyc.data, 'base64').toString('utf8');
-      if (!/^[a-z_]{2,20}$/.test(region)) region = info.regionId || '';
+      if (!/^[a-z_]{2,20}$/.test(region)) region = typeof info.regionId === 'string' && /^[a-z_]{2,20}$/.test(info.regionId) ? info.regionId : '';
       return { did: String(info.did), kycLevel: info.kycLevel, status: info.status, region };
     },
   };

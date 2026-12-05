@@ -6,9 +6,11 @@ Agents can decide, but they cannot ask a trustworthy human and pay them. Survey 
 opposite problem: careless answers, fake countries and one person with many accounts. Verified
 Voices puts both on ME Network:
 
-- Only people with an ME ID (advanced KYC) can answer, **one answer per DID**, enforced by the
-  contract. On mainnet the contract also **looks up the respondent's ME ID on ME Hub itself**
-  (wasm DID query, live since the v2.0.18 upgrade) before it pays.
+- Only people with an ME ID (advanced KYC) can answer (the testnet demo also accepts labelled
+  development identities), and the contract pays **one answer per DID and per address**. When
+  `chain_identity` is on (the mainnet default; the current testnet contract has it off so the demo
+  identities work), the contract also **looks up the respondent's ME ID on ME Hub itself** (wasm
+  DID query, live since the v2.0.18 upgrade) before it pays.
 - The country shown in results is the **ID-document country** that the official KYC issuer wrote
   on chain; respondents cannot change it.
 - Rewards sit in a CosmWasm escrow on ME Hub and are paid by the contract when a respondent claims.
@@ -83,9 +85,10 @@ the holder of the secret can turn it into a results token.
 - A consent notice (purpose, recipients including overseas creators, retention, rights) is shown
   before answering. Answers are deleted 90 days after the task deadline.
 - A respondent's request to delete their answers is handled on the backend host with
-  `node src/erase-respondent.ts --address me1...` (from `server/`; a dry run unless `--yes`). It
-  deletes their answers, country and address and the AI summaries made from them; the chain's
-  public record that the address claimed the task stays.
+  `node src/erase-respondent.ts --address me1...` or `--did <ME ID>` (from `server/`; a dry run
+  unless `--yes`; `--with-score` also deletes their credit history). It deletes their answers,
+  country and address and the AI summaries of the tasks they answered (made again on request);
+  the chain's public record that the address claimed the task stays.
 - Development identities (for testnet without real ME IDs) are refused at startup on mainnet.
 - AI summaries are off unless `BEACON_AI_SUMMARY=claude`. When on, only text from groups the
   creator can already see is sent, after removing e-mails, phone and ID numbers, addresses, links
@@ -118,14 +121,22 @@ docker build -t verified-voices .
 docker run -p 8788:8788 -v vv-data:/data -e BEACON_CONTRACT=<address> -e BEACON_PUBLIC_URL=https://<your host> verified-voices
 ```
 
-Configuration is by environment variables, listed in `.env.example`. The server refuses to start
-if it cannot read the contract's config, if its signing key is not the contract's
-`verifier_pubkey`, if the contract checks ME IDs on chain while the backend reads them from
+Configuration is by environment variables, listed in `.env.example`. With `BEACON_CONTRACT` set,
+the server refuses to start if it cannot read the contract's config, if its signing key is not the
+contract's `verifier_pubkey`, if the ME ID node (`BEACON_IDENTITY_REST`) is on another chain, if the contract checks ME IDs on chain while the backend reads them from
 another network, or if a setting has a value it cannot use (an unknown `BEACON_REQUIRED_KYC`
 level, a limit that is not a whole number). When the contract checks ME IDs, the backend applies
 the contract's minimum KYC level too and development identities cannot answer. API requests are
 rate limited per client address (300 a minute, 60 of them POSTs); set `BEACON_TRUST_PROXY` to the
-number of proxies in front (1 for one reverse proxy or tunnel, 2 for a CDN plus the host's proxy).
+number of proxies in front (1 for one reverse proxy or tunnel, 2 for a CDN plus the host's proxy),
+and `BEACON_HOST=127.0.0.1` when the proxy runs on the same machine, so nobody can reach the port
+directly with a forged `X-Forwarded-For`. IPv6 clients are counted per /64 network.
+
+Privacy limits on the results: the eligibility check tells a visitor only whether an address can
+answer and why not (never its DID, country or credit score); "exclude low-quality answers" is not
+applied while some country has between 1 and 4 of them, since comparing the two views would reveal
+those answers; after a second failed quality check every later proof for that task is marked low
+quality. Results tokens are accepted only in the `x-task-token` header.
 
 ## Deploy
 
@@ -149,13 +160,14 @@ an existing record stops the script before anything is sent, so a re-run cannot 
 contract by mistake; `--new-contract` deploys another one and keeps the old record as a dated copy. The backend key for mainnet lives in
 `server/data-mainnet` (run the server with `BEACON_NETWORK=mainnet BEACON_DATA_DIR=data-mainnet`).
 
-## Status (2026-11-27)
+## Status (2026-12-06)
 
 - Testnet contract `me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk`, migrated
   in place from code 26 (0.1.0) to code 50 (0.2.0, on-chain ME ID check).
-- Testnet end-to-end: 18/18 checks passed with real transactions through the MCP server, including
-  the contract reading a real testnet ME ID and refusing a valid proof from a wallet without one
-  (`deployments/testnet-e2e.json`).
-- Tests: contract 11, backend 34, MCP 16.
+- Testnet end-to-end (2026-12-05, task 8): 18/18 checks passed with real transactions through the
+  MCP server, including the contract reading a real testnet ME ID and refusing a valid proof from a
+  wallet without one (`chain_identity` switched on for that check). The respondents were labelled
+  development identities and the k floor was set to 1 for the run (`deployments/testnet-e2e.json`).
+- Tests: contract 11, backend 39, MCP 17.
 - Not yet done: mainnet deployment, a public HTTPS host, the ME Pass extension flow tested by a
   person, a live AI summary run (needs an Anthropic API key), mobile (ME Pass Mini App).

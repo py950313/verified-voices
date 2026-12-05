@@ -38,7 +38,7 @@ const T = {
     'create.regions': 'Only these ID countries (optional, comma separated, e.g. twn,phl)', 'create.pay': 'Pay and create',
     'create.total': 'Total to escrow', 'create.waiting': 'Waiting for the transaction to be confirmed…',
     'create.done': 'Task created. Keep the private results link: it is the only way to see the results.',
-    'results.title': 'Results', 'results.exclude': 'Exclude low-quality answers', 'results.byCountry': 'By ID-document country',
+    'results.title': 'Results', 'results.exclude': 'Exclude low-quality answers', 'results.exclude_refused': 'Not applied: so few low-quality answers that comparing the two views would reveal what those people answered. It works once there are none or at least {n} in each country.', 'results.byCountry': 'By ID-document country',
     'results.suppressed': 'answers from countries with fewer than {n} answers are counted in the total only.', 'results.close': 'Close and refund unused reward',
     'results.all': 'All answers', 'results.none': 'Not enough answers yet to show a breakdown without identifying anyone (minimum {n}).',
     'results.other': 'Other countries', 'results.unlabelled': 'No country on record', 'results.low': 'low quality',
@@ -78,6 +78,13 @@ const T = {
     'create.share': 'Link for respondents', 'create.private': 'Private results link',
     'create.pending': 'The payment was sent, but the task is not confirmed on chain yet. Before paying again, look at the transaction in ME Pass; if it went through, check again here to get your results link.',
     'create.check': 'Check again',
+    'create.discard': 'Discard this order',
+    'create.discard_confirm': 'Forget this order? If its payment went through, the results link can no longer be retrieved here.',
+    'create.bad_slots': 'Answers wanted must be a whole number from 1 to 10000.',
+    'create.bad_days': 'Days open must be a whole number from 1 to 90.',
+    'answer.empty': 'Please write an answer (spaces alone do not count).',
+    'claim.confirming': 'Transaction sent. Waiting for ME Hub to confirm it…',
+    'claim.unconfirmed': 'The transaction was sent but is not confirmed on chain yet. Check it in ME Pass; if it failed, open this task again.',
     'agents.lead': 'Agents create tasks over HTTP with a 402 Payment Required step, or through the MCP server in the repository (tools: create_task, get_task_status, get_results, close_task, budget_status).',
     'agents.note': 'The payment is verified from contract state, not from a transaction hash, and only the holder of the secret can turn it into a results token.',
   },
@@ -117,7 +124,7 @@ const T = {
     'create.regions': '只限這些證件國別（選填，用逗號分隔，例如 twn,phl）', 'create.pay': '付款並建立',
     'create.total': '要存入的總額', 'create.waiting': '等待交易確認…',
     'create.done': '任務已建立。請保存私密結果連結，這是看結果的唯一方式。',
-    'results.title': '結果', 'results.exclude': '排除低品質答案', 'results.byCountry': '依證件國別',
+    'results.title': '結果', 'results.exclude': '排除低品質答案', 'results.exclude_refused': '未套用：低品質答案太少，兩種檢視一比對就會看出那幾個人的答案。每個國家都沒有或至少 {n} 筆時才能排除。', 'results.byCountry': '依證件國別',
     'results.suppressed': '份答案來自少於 {n} 份的國家，只計入總數。', 'results.close': '關閉任務並退回未用完的報酬',
     'results.all': '全部答案', 'results.none': '答案還不夠多，無法在不暴露個人的情況下顯示分組（至少 {n} 份）。',
     'results.other': '其他國家', 'results.unlabelled': '未標示國家', 'results.low': '低品質',
@@ -157,6 +164,13 @@ const T = {
     'create.share': '給作答者的連結', 'create.private': '私密結果連結',
     'create.pending': '付款已送出，但鏈上還沒確認到這個任務。再付一次之前，請先在 ME Pass 查看那筆交易；如果交易已經成功，在這裡再查一次就能拿到結果連結。',
     'create.check': '再查一次',
+    'create.discard': '放棄這筆訂單',
+    'create.discard_confirm': '要忘掉這筆訂單嗎？如果付款其實成功了，這裡就無法再取得結果連結。',
+    'create.bad_slots': '名額必須是 1 到 10000 的整數。',
+    'create.bad_days': '開放天數必須是 1 到 90 的整數。',
+    'answer.empty': '請填寫答案（只有空白不算）。',
+    'claim.confirming': '交易已送出，等待 ME Hub 確認…',
+    'claim.unconfirmed': '交易已送出，但鏈上還沒確認。請在 ME Pass 查看；如果失敗了，請重新打開這個任務。',
     'agents.lead': 'Agent 可以透過 HTTP 建立任務（中間有一步 402 Payment Required），也可以用 repo 裡的 MCP server（工具：create_task、get_task_status、get_results、close_task、budget_status）。',
     'agents.note': '付款是從合約狀態驗證的，不看交易雜湊；只有持有 secret 的人能換到結果 token。',
   },
@@ -185,7 +199,8 @@ function h(tag, attrs = {}, ...children) {
 }
 const app = document.getElementById('app');
 const mount = (...nodes) => app.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false));
-const msg = (kind, text) => h('div', { class: `msg ${kind}`, role: kind === 'bad' ? 'alert' : null }, text);
+// Failures interrupt a screen reader (alert); progress and other notices are read politely (status).
+const msg = (kind, text) => h('div', { class: `msg ${kind}`, role: kind === 'bad' ? 'alert' : 'status' }, text);
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // Never rejects: a request that did not reach the server comes back as status 0, so every caller
@@ -427,10 +442,21 @@ function answerForm(task, address) {
     for (const q of task.questions) answers[q.id] = q.type === 'choice' ? Number(fd.get(q.id)) : String(fd.get(q.id) || '');
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
-    Object.values(qEls).forEach((e) => { e.classList.remove('flag'); e.removeAttribute('aria-invalid'); });
+    // aria-invalid goes on the radio group or on the text box itself.
+    const mark = (box, on) => { box?.classList.toggle('flag', on); const el = box?.querySelector('textarea') ?? box; if (on) el?.setAttribute('aria-invalid', 'true'); else el?.removeAttribute('aria-invalid'); };
+    Object.values(qEls).forEach((e) => mark(e, false));
+    const blank = task.questions.filter((q) => q.type !== 'choice' && !answers[q.id].trim()).map((q) => q.id);
+    if (blank.length) {
+      blank.forEach((id) => mark(qEls[id], true));
+      qEls[blank[0]]?.querySelector('textarea')?.focus();
+      status.replaceChildren(msg('warn', t('answer.empty')));
+      btn.disabled = false;
+      return;
+    }
     const r = await api(`/api/tasks/${task.task_id}/submit`, { method: 'POST', body: JSON.stringify({ address, answers, consent: consent.checked, ai_notice: aiNotice }) });
     if (r.status === 422 && r.body.retry) {
-      r.body.problems.forEach((p) => { qEls[p]?.classList.add('flag'); qEls[p]?.setAttribute('aria-invalid', 'true'); });
+      r.body.problems.forEach((p) => mark(qEls[p], true));
+      qEls[r.body.problems[0]]?.querySelector('input, textarea')?.focus();
       status.replaceChildren(msg('warn', t('retry')));
       btn.disabled = false;
       return;
@@ -457,9 +483,17 @@ function answerForm(task, address) {
       try { tx = await execContract(r.body.contract, r.body.msg); } catch (e) { failed.replaceChildren(msg('bad', String(e.message || e))); claimBtn.disabled = false; return; }
       // The transaction is out. Telling the backend is only a nudge (it reads the claims from the
       // chain whenever results are opened), so a failure here must not look like a failed claim.
-      await sleep(6000);
-      await api(`/api/tasks/${task.task_id}/claimed`, { method: 'POST', body: '{}' });
-      form.replaceWith(h('div', { class: 'card' }, msg('ok', t('claimed')), h('div', { class: 'mono' }, `tx ${tx}`)));
+      // A transaction can be accepted by the wallet and still fail in the block (proof expired, task
+      // full or paused meanwhile), so "done" is only shown once the chain has the claim.
+      failed.replaceChildren(msg('', t('claim.confirming')));
+      let confirmed = false;
+      for (let i = 0; i < 6 && !confirmed; i++) {
+        await sleep(i ? 5000 : 6000);
+        const e = await api(`/api/tasks/${task.task_id}/eligibility`, { method: 'POST', body: JSON.stringify({ address }) });
+        confirmed = e.status === 200 && e.body.reason === 'already_claimed';
+      }
+      api(`/api/tasks/${task.task_id}/claimed`, { method: 'POST', body: '{}' });
+      form.replaceWith(h('div', { class: 'card' }, confirmed ? msg('ok', t('claimed')) : msg('warn', t('claim.unconfirmed')), h('div', { class: 'mono' }, `tx ${tx}`)));
     } }, t('sign_claim'));
     btn.hidden = true;
     status.replaceChildren(...[r.body.low_quality ? msg('warn', t('low_quality')) : null, msg('ok', t('claim_ready')), claimBtn, failed].filter(Boolean));
@@ -501,16 +535,25 @@ function createPage() {
   const upd = () => { try { total.textContent = `${t('create.total')}: ${fmtMec((BigInt(toUmec(reward.value)) * BigInt(slots.value || 0)).toString())}`; } catch { total.textContent = ''; } };
   slots.oninput = reward.oninput = upd; upd();
   let watching = false;
-  const ready = () => { pay.disabled = watching || !wallet.address; };
-  const showDone = (b) => status.replaceChildren(msg('ok', t('create.done')),
+  // After a task is created the pay button stays off, so a second click cannot pay for a copy.
+  let done = false;
+  const ready = () => { pay.disabled = done || watching || !wallet.address; };
+  const showDone = (b) => (done = true, ready(), status.replaceChildren(msg('ok', t('create.done')),
     h('p', {}, `${t('create.share')}: `, h('a', { class: 'mono', href: b.task_url }, b.task_url)),
-    h('p', {}, `${t('create.private')}: `, h('a', { class: 'mono', href: b.results_url }, b.results_url)));
+    h('p', {}, `${t('create.private')}: `, h('a', { class: 'mono', href: b.results_url }, b.results_url))));
+  const discard = (order) => h('button', { type: 'button', class: 'secondary', onclick: () => {
+    if (!confirm(t('create.discard_confirm'))) return;
+    if (pendingOrder.get()?.secret === order.secret) pendingOrder.set(null);
+    status.replaceChildren();
+  } }, t('create.discard'));
   // Asks the backend until the payment shows in contract state (about two minutes a round).
   const watch = async (order) => {
     watching = true;
     ready();
     status.replaceChildren(msg('', `${t('create.waiting')} ${order.tx}`));
-    for (let i = 0; i < 24; i++) {
+    // An order older than an hour (found again on a later visit) is asked about once, not for minutes.
+    const rounds = Date.now() - order.at > 3600 * 1000 ? 1 : 24;
+    for (let i = 0; i < rounds; i++) {
       if (i) await sleep(5000);
       // The visitor left this page: stop, and leave the order for the page that is drawn next.
       if (!status.isConnected) return;
@@ -526,17 +569,17 @@ function createPage() {
       // 402 is "not on chain yet"; no answer, 429 and 5xx pass. The rest will not change by
       // waiting: the order is unknown here, or its payment does not match it.
       const dead = [403, 404, 409].includes(c.status);
-      // An order found again after a reload or a later visit is given up after an hour.
-      if (dead || (c.status === 402 && Date.now() - order.at > 3600 * 1000)) {
+      if (dead) {
         pendingOrder.set(null);
         watching = false;
         ready();
-        return status.replaceChildren(...(dead ? [msg('bad', errText(c))] : []));
+        return status.replaceChildren(msg('bad', errText(c)));
       }
     }
     watching = false;
     ready();
-    status.replaceChildren(msg('warn', `${t('create.pending')} ${order.tx}`), h('button', { type: 'button', class: 'secondary', onclick: () => watch(order) }, t('create.check')));
+    status.replaceChildren(msg('warn', `${t('create.pending')} ${order.tx}`), h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'secondary', onclick: () => watch(order) }, t('create.check')), discard(order)));
   };
   const pay = h('button', { type: 'button', disabled: true, onclick: async () => {
     pay.disabled = true;
@@ -546,12 +589,15 @@ function createPage() {
       let def, umec;
       try { def = JSON.parse(q.value); } catch (e) { throw new Error(`${t('create.bad_json')}: ${e.message}`); }
       try { umec = toUmec(reward.value); } catch { throw new Error(t('create.bad_reward')); }
+      const nSlots = Number(slots.value), nDays = Number(days.value);
+      if (!Number.isInteger(nSlots) || nSlots < 1 || nSlots > 10000) throw new Error(t('create.bad_slots'));
+      if (!Number.isInteger(nDays) || nDays < 1 || nDays > 90) throw new Error(t('create.bad_days'));
       const reg = regions.value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
       if (reg.length && def && typeof def === 'object') def.conditions = { ...(def.conditions || {}), regions: reg };
       // The backend allows at most 90 days by its own clock; a few minutes less, so the longest
       // choice still passes when this device's clock runs a little fast.
-      const open = Math.min(Number(days.value) * 86400, 90 * 86400 - 300);
-      const order = await api('/api/orders', { method: 'POST', body: JSON.stringify({ source: 'web', task: def, slots: Number(slots.value), reward_per_slot_umec: umec, deadline: Math.floor(Date.now() / 1000) + open }) });
+      const open = Math.min(nDays * 86400, 90 * 86400 - 300);
+      const order = await api('/api/orders', { method: 'POST', body: JSON.stringify({ source: 'web', task: def, slots: nSlots, reward_per_slot_umec: umec, deadline: Math.floor(Date.now() / 1000) + open }) });
       if (order.status !== 402) throw new Error(errText(order));
       o = order.body;
       tx = await execContract(o.payment.contract, o.payment.msg, o.payment.funds);
@@ -583,7 +629,7 @@ async function resultsPage(id, token, excludeLow = false) {
   // The overall breakdown leaves out answers of groups under the k-anonymity floor (they are only
   // counted), so it is not called "all answers" when some are missing from it.
   const partial = !!d.overall && d.overall.n < d.total;
-  const toggle = h('input', { type: 'checkbox', checked: excludeLow, onchange: () => resultsPage(id, token, toggle.checked) });
+  const toggle = h('input', { type: 'checkbox', checked: excludeLow, onchange: () => { routeSeq++; resultsPage(id, token, toggle.checked); } });
   const groupView = (g) => h('div', { class: 'card' },
     h('h2', {}, g.group === 'all' ? t(partial ? 'results.shown' : 'results.all') : regionName(g.group), ` (${g.n})`),
     d.questions.map((q) => q.type === 'choice'
@@ -608,6 +654,7 @@ async function resultsPage(id, token, excludeLow = false) {
     h('h1', {}, `${t('results.title')}: ${d.title}`),
     h('p', { class: 'muted' }, `${d.total} / ${d.chain.slots} · ${d.lowQuality} ${t('results.low')} · ${statusName(d.chain.status)} · ${t('results.escrow')} ${fmtMec(d.chain.escrow)}`),
     h('label', { class: 'opt' }, toggle, t('results.exclude')),
+    d.exclusionRefused ? msg('warn', t('results.exclude_refused', { n: d.minGroup })) : null,
     d.overall ? groupView(d.overall) : msg('warn', t('results.none', { n: d.minGroup })),
     info?.aiSummary && d.overall && d.questions.some((q) => q.type === 'text') ? summaryCard(id, token, excludeLow, partial) : null,
     d.groups.length ? h('h2', {}, t('results.byCountry')) : null,

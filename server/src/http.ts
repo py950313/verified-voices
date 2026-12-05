@@ -18,9 +18,17 @@ const MAX_BODY = 64 * 1024;
  */
 export function rateLimiter(limit: number, windowMs = 60_000, clock: () => number = Date.now) {
   const hits = new Map<string, { n: number; reset: number }>();
+  let swept = -Infinity;
   return (key: string): number => {
     const t = clock();
-    if (hits.size > 20_000) for (const [k, v] of hits) if (v.reset <= t) hits.delete(k);
+    // Expired entries are swept at most once a second. If the map is still huge (many live keys),
+    // it is emptied rather than left to grow: a brief reset of the limits is better than running out
+    // of memory.
+    if (hits.size > 20_000 && t - swept >= 1000) {
+      swept = t;
+      for (const [k, v] of hits) if (v.reset <= t) hits.delete(k);
+      if (hits.size > 100_000) hits.clear();
+    }
     const h = hits.get(key);
     if (!h || h.reset <= t) {
       hits.set(key, { n: 1, reset: t + windowMs });
@@ -41,9 +49,19 @@ export type HttpOptions = { rateLimit: { perMinute: number; writesPerMinute: num
 export function clientKey(req: http.IncomingMessage, trustProxy: number): string {
   if (trustProxy > 0) {
     const xff = [req.headers['x-forwarded-for']].flat().join(',').split(',').map((s) => s.trim()).filter(Boolean);
-    if (xff.length >= trustProxy) return xff[xff.length - trustProxy];
+    if (xff.length >= trustProxy) return ipv6Prefix(xff[xff.length - trustProxy]);
   }
-  return req.socket.remoteAddress ?? 'unknown';
+  return ipv6Prefix(req.socket.remoteAddress ?? 'unknown');
+}
+
+/** One IPv6 network (/64) is usually one subscriber, who could otherwise use a new address per request. */
+export function ipv6Prefix(ip: string): string {
+  if (!ip.includes(':') || ip.startsWith('::ffff:')) return ip;
+  const [head, tail = ''] = ip.split('::');
+  const a = head ? head.split(':') : [];
+  const b = ip.includes('::') ? (tail ? tail.split(':') : []) : [];
+  const groups = ip.includes('::') ? [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b] : a;
+  return `${groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
@@ -87,8 +105,13 @@ function serveStatic(webDir: string, urlPath: string, res: http.ServerResponse) 
     'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
+    // The pages start wallet transactions, so no other site may frame them (clickjacking). Only
+    // framing is restricted: a script-src policy could block the script ME Pass injects.
+    'content-security-policy': "frame-ancestors 'none'",
+    'x-frame-options': 'DENY',
   });
-  fs.createReadStream(file).pipe(res);
+  // A file removed or unreadable after the check above must not take the process down.
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
 export function createServer(svc: Service, webDir: string, opts: HttpOptions = { rateLimit: { perMinute: 300, writesPerMinute: 60 }, trustProxy: 0 }) {
@@ -130,9 +153,10 @@ export function createServer(svc: Service, webDir: string, opts: HttpOptions = {
       if ((match = p.match(/^\/api\/tasks\/(\d{1,12})(\/[a-z-]+)?$/))) {
         const id = Number(match[1]);
         const sub = match[2] ?? '';
-        const token = url.searchParams.get('token') ?? req.headers['x-task-token'];
+        // Only from the header: a token in the address ends up in logs and proxy records.
+        const token = req.headers['x-task-token'];
         if (m === 'GET' && sub === '') return send(res, 200, await svc.publicTask(id));
-        if (m === 'POST' && sub === '/eligibility') return send(res, 200, await svc.eligibility(id, String((await readJson(req)).address ?? '')));
+        if (m === 'POST' && sub === '/eligibility') return send(res, 200, await svc.publicEligibility(id, String((await readJson(req)).address ?? '')));
         if (m === 'POST' && sub === '/submit') {
           const r = await svc.submit(id, await readJson(req));
           return send(res, r.retry ? 422 : 200, r);
@@ -149,8 +173,10 @@ export function createServer(svc: Service, webDir: string, opts: HttpOptions = {
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, e.body);
       if (e instanceof InputError) return send(res, 400, { error: e.message });
-      console.error(e);
-      send(res, 502, { error: 'upstream or internal error', detail: String((e as Error).message).slice(0, 200) });
+      // The detail (node replies, database or code errors) is logged, not sent: the reference ties the two.
+      const ref = Math.random().toString(36).slice(2, 10);
+      console.error(`[${ref}]`, e);
+      send(res, 502, { error: 'upstream or internal error', ref });
     }
   });
 }

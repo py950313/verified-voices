@@ -24,7 +24,7 @@ export class HttpError extends Error {
 }
 
 export type Deps = { cfg: Config; chain: Chain; store: Store; secrets: Secrets; now: () => number; summarizer?: Summarizer };
-type ContractConfig = { admin: string; paused: boolean; chain_identity?: boolean; min_kyc_level?: number };
+type ContractConfig = { admin: string; paused: boolean; chain_identity?: boolean; min_kyc_level?: number; max_proof_ttl?: number };
 
 export function service(d: Deps) {
   const { cfg, chain, store, secrets } = d;
@@ -38,6 +38,7 @@ export function service(d: Deps) {
     return contractCfg.value;
   }
   const summaries = new Map<string, Promise<SummaryResult>>();
+  const lastSync = new Map<number, number>();
 
   /** Every task in the contract, oldest first (the query pages by 100). */
   async function allTasks(): Promise<ChainTask[]> {
@@ -71,6 +72,7 @@ export function service(d: Deps) {
     };
   }
   let evidenceCache: { at: number; value: ReturnType<typeof loadEvidence> } | null = null;
+  let statsCache: { at: number; value: Record<string, unknown> } | null = null;
 
   async function chainTask(taskId: number): Promise<ChainTask> {
     return chain.query<ChainTask>({ task: { task_id: taskId } });
@@ -140,6 +142,15 @@ export function service(d: Deps) {
   return {
     sync,
     eligibility,
+    /**
+     * What anyone may learn about an address: whether it can answer and why not. The DID, country,
+     * KYC level and especially the private credit score stay on the server, or any visitor could
+     * read them for any address (and link a score drop to one claim).
+     */
+    async publicEligibility(taskId: number, address: string) {
+      const el = await eligibility(taskId, address);
+      return el.eligible ? { eligible: true as const } : { eligible: false as const, reason: el.reason };
+    },
 
     async info() {
       const c = await contractConfig();
@@ -242,19 +253,23 @@ export function service(d: Deps) {
       if (body.consent !== true) throw new InputError('consent to the privacy notice is required');
       const address = String(body.address ?? '');
       const el = await eligibility(taskId, address);
-      if (!el.eligible) throw new HttpError(403, { error: 'not eligible', ...el });
+      if (!el.eligible) throw new HttpError(403, { error: 'not eligible', eligible: false, reason: el.reason });
       const t = requireTask(taskId);
       const answers = validateAnswers(t.def, body.answers);
       const problems = qualityProblems(t.def, answers);
-      let lowQuality = false;
+      // After a second failed check every later proof for this task is low quality too; otherwise a
+      // respondent could keep submitting until one set passes and claim only that proof.
+      const failedBefore = store.failedAttempts(taskId, el.did);
+      let lowQuality = failedBefore >= 2;
       if (problems.length) {
-        const failedBefore = store.failedAttempts(taskId, el.did);
         store.addFailedAttempt(taskId, el.did);
         if (failedBefore === 0) return { retry: true, problems };
         lowQuality = true;
       }
       const answerHash = sha256hex(Buffer.concat([secrets.salt, Buffer.from(canonical({ taskId, did: el.did, answers, nonce: randomToken(16) }))]));
-      const expires = now() + PROOF_TTL;
+      // The admin can lower the contract's limit; a proof longer than it would be refused on claim.
+      const limit = (await contractConfig())?.max_proof_ttl;
+      const expires = now() + (typeof limit === 'number' && limit > 0 ? Math.min(PROOF_TTL, limit - 60) : PROOF_TTL);
       const signature = signLowS(secrets.privateKey, proofPayload({ chainId: cfg.chainId, contract: cfg.contract, taskId, sender: address, did: el.did, answerHash, expires }));
       // Recorded per answer: the AI line is only on the privacy notice while AI summaries are on, so
       // answers given before that (or through a client that did not show it) are never sent to the model.
@@ -270,7 +285,13 @@ export function service(d: Deps) {
 
     async confirmClaim(taskId: number) {
       requireTask(taskId);
-      await sync(taskId);
+      // Anyone can call this, and a sync reads every claim of the task from the node, so it runs at
+      // most once every 5 seconds per task (the results page syncs on its own anyway).
+      const last = lastSync.get(taskId) ?? -Infinity;
+      if (now() - last >= 5) {
+        lastSync.set(taskId, now());
+        await sync(taskId);
+      }
       return { ok: true };
     },
 
@@ -347,15 +368,9 @@ export function service(d: Deps) {
 
     /** Public real-usage numbers for the demo: no per-person data. */
     async stats() {
-      const ids = store.listTaskIds();
-      let claims = 0;
-      const countries = new Set<string>();
-      for (const id of ids) {
-        const subs = store.claimedSubmissions(id);
-        claims += subs.length;
-        subs.forEach((s) => s.region && s.region !== 'me_earth' && countries.add(s.region));
-      }
-      return { network: cfg.network, contract: cfg.contract, tasks: ids.length, verified_answers: claims, countries: countries.size };
+      // Counted in SQL and cached for 15 seconds: this is public and must not load every answer.
+      if (!statsCache || now() - statsCache.at >= 15) statsCache = { at: now(), value: { network: cfg.network, contract: cfg.contract, ...store.stats() } };
+      return statsCache.value;
     },
   };
 }

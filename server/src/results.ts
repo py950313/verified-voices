@@ -20,7 +20,14 @@ export type GroupResult = {
  * public on chain next to its DID and address, so an order derived from the hash alone would let
  * anyone holding the results match every answer to a person.
  */
-export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number, excludeLow: boolean, orderKey: Buffer) {
+export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number, excludeLowAsked: boolean, orderKey: Buffer) {
+  // The results with and without low-quality answers differ by exactly those answers. When a
+  // country has between 1 and minGroup-1 of them, the two views subtracted give those few people's
+  // answers, so the exclusion is only applied when every country has none or at least minGroup.
+  const lowByRegion = new Map<string, number>();
+  for (const s of subs) if (s.low_quality) lowByRegion.set(s.region || UNLABELLED, (lowByRegion.get(s.region || UNLABELLED) ?? 0) + 1);
+  const exclusionSafe = [...lowByRegion.values()].every((n) => n >= minGroup);
+  const excludeLow = excludeLowAsked && exclusionSafe;
   const used = subs.filter((s) => !(excludeLow && s.low_quality));
   const byRegion = new Map<string, SubmissionRow[]>();
   for (const s of used) {
@@ -66,6 +73,8 @@ export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number,
     total,
     lowQuality: subs.filter((s) => s.low_quality).length,
     excludedLowQuality: excludeLow,
+    // Asked for but not applied, because it would single out a few people (see above).
+    exclusionRefused: excludeLowAsked && !exclusionSafe,
     minGroup,
     suppressed,
     // Below the floor even the overall breakdown could identify people, so only the count is shown.

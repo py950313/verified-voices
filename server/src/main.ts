@@ -49,8 +49,16 @@ if (onChain && onChain.verifier_pubkey !== secrets.publicKeyB64) {
 // or every proof would name a DID the contract cannot find.
 const live = onChain?.chain_identity === true;
 if (live && cfg.identityNetwork !== cfg.network) throw new Error('contract has chain_identity on: BEACON_IDENTITY_NETWORK must match BEACON_NETWORK');
+// The ME ID node is checked too: an override pointing at the other network would let its identities answer.
+if (cfg.identityRest !== cfg.rest) {
+  const r = await fetch(`${cfg.identityRest}/cosmos/base/tendermint/v1beta1/node_info`, { signal: AbortSignal.timeout(15_000) }).then((x) => x.json()).catch(() => null) as any;
+  const got = r?.default_node_info?.network;
+  if (got !== cfg.identityChainId) throw new Error(`ME ID node ${cfg.identityRest} reports chain ${got ?? '(no answer)'}, expected ${cfg.identityChainId}`);
+}
 
-createServer(svc, cfg.webDir, { rateLimit: cfg.rateLimit, trustProxy: cfg.trustProxy }).listen(cfg.port, () => {
+// BEACON_HOST=127.0.0.1 behind a local proxy (tunnel): then only the proxy can reach the port, so
+// nobody can send a forged X-Forwarded-For to it directly.
+createServer(svc, cfg.webDir, { rateLimit: cfg.rateLimit, trustProxy: cfg.trustProxy }).listen(cfg.port, cfg.host, () => {
   console.log(`beacon server on ${cfg.publicUrl} (${cfg.network}, contract ${cfg.contract || 'NOT SET'})`);
   if (Object.keys(cfg.devIdentities).length) console.log('DEVELOPMENT IDENTITIES ACTIVE (testnet only)');
   if (live) console.log('contract checks ME IDs on chain');

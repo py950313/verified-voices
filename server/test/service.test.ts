@@ -16,7 +16,7 @@ import { assertSafe, loadConfig, type Config } from '../src/config.ts';
 import { restChain, type Chain, type ChainTask, type Identity } from '../src/chain.ts';
 import { loadSecrets, proofPayload, sha256hex } from '../src/crypto.ts';
 import { Store } from '../src/db.ts';
-import { clientKey, rateLimiter } from '../src/http.ts';
+import { clientKey, ipv6Prefix, rateLimiter } from '../src/http.ts';
 import { HttpError, service } from '../src/service.ts';
 import { InputError, parseTaskDef, publicDef, validateAnswers } from '../src/task.ts';
 import { claudeSummarizer, deidentify, MAX_ANSWER_CHARS, MAX_ANSWERS_PER_GROUP, summaryInput, type Summarizer, type SummaryInput } from '../src/summary.ts';
@@ -684,4 +684,61 @@ test('erase a respondent: answers and summaries of their tasks go, a dry run cha
   st.eraseRespondent({ did: 'd1' }, true);
   assert.equal(st.credit('d1', 100), 100);
   assert.throws(() => st.eraseRespondent({}), /DID or an address/);
+});
+
+// Protects: the low-quality toggle cannot be used to read the answers of fewer people than the
+// floor. Fails if: results with and without the toggle differ by one or two people's answers.
+test('results: excluding low-quality answers is refused when it would single out a few people', async () => {
+  const ids: Record<string, Identity> = {};
+  for (let i = 1; i <= 6; i++) ids[addr(i)] = ident(String(200 + i));
+  const s = setup(ids);
+  const { id, token } = await paidTask(s, 20);
+  for (let i = 1; i <= 6; i++) {
+    const answers = i === 6 ? { ...GOOD, attn: 0 } : GOOD;
+    if (i === 6) await s.svc.submit(id, { address: addr(i), answers, consent: true });
+    const r: any = await s.svc.submit(id, { address: addr(i), answers, consent: true });
+    s.fake.claim(id, addr(i), r.msg.claim);
+  }
+  const all = await s.svc.results(id, token, false);
+  const excl = await s.svc.results(id, token, true);
+  assert.equal(all.lowQuality, 1);
+  assert.equal(excl.excludedLowQuality, false, 'one low-quality answer: the exclusion is not applied');
+  assert.equal(excl.exclusionRefused, true);
+  assert.deepEqual(excl.overall, all.overall);
+});
+
+// Protects: the quality check cannot be beaten by trying until one set of answers passes.
+// Fails if: a clean proof is issued after the second failed check.
+test('quality: after the second failure every later proof for the task is low quality', async () => {
+  const s = setup({ [addr(1)]: ident('11') });
+  const { id } = await paidTask(s);
+  const bad = { ...GOOD, attn: 0 };
+  await s.svc.submit(id, { address: addr(1), answers: bad, consent: true });
+  await s.svc.submit(id, { address: addr(1), answers: bad, consent: true });
+  const r: any = await s.svc.submit(id, { address: addr(1), answers: GOOD, consent: true });
+  assert.equal(r.low_quality, true);
+});
+
+// Protects: a visitor cannot read the DID, country, KYC level or private credit score of an address.
+test('public eligibility tells only whether and why, never identity details or credit', async () => {
+  const s = setup({ [addr(1)]: ident('11'), [addr(2)]: ident('12') });
+  for (let k = 0; k < 3; k++) s.store.applyCredit('12', 1000 + k, -20, 100, 0);
+  const { id } = await paidTask(s);
+  assert.deepEqual(await s.svc.publicEligibility(id, addr(1)), { eligible: true });
+  assert.deepEqual(await s.svc.publicEligibility(id, addr(2)), { eligible: false, reason: 'credit_too_low' });
+  await assert.rejects(s.svc.submit(id, { address: addr(2), answers: GOOD, consent: true }),
+    (e: HttpError) => e.status === 403 && !('credit' in e.body) && !('did' in e.body));
+});
+
+test('question ids that are Object.prototype names are replaced, so answers to them are kept', () => {
+  const def = parseTaskDef({ title: 't', questions: [{ id: '__proto__', type: 'text', text: 'a' }, { id: 'constructor', type: 'text', text: 'b' }] });
+  assert.deepEqual(def.questions.map((q) => q.id), ['q1', 'q2']);
+});
+
+test('rate-limit key groups an IPv6 address by its /64 network; IPv4 is kept as is', () => {
+  assert.equal(ipv6Prefix('2001:db8:1:2:aaaa::1'), '2001:db8:1:2::/64');
+  assert.equal(ipv6Prefix('2001:0db8:0001:0002:ffff:ffff:ffff:ffff'), '2001:db8:1:2::/64');
+  assert.equal(ipv6Prefix('2001:db8::5'), '2001:db8:0:0::/64');
+  assert.equal(ipv6Prefix('203.0.113.9'), '203.0.113.9');
+  assert.equal(ipv6Prefix('::ffff:203.0.113.9'), '::ffff:203.0.113.9');
 });

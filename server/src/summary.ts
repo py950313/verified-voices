@@ -74,7 +74,7 @@ export function deidentify(text: string): string {
     .replace(/\bhttps?:\/\/[!-~]+|\bwww\.[!-~]+/gi, '[link]')
     // Links written without a scheme (t.me/name). Only common domain endings, so `node.js/x` stays.
     .replace(BARE_LINK, '[link]')
-    .replace(/\bme1[02-9ac-hj-np-z]{20,}\b/g, '[address]')
+    .replace(/\bme1[02-9ac-hj-np-z]{20,}\b/gi, '[address]')
     .replace(/\b0x[0-9a-fA-F]{20,}\b/g, '[address]')
     .replace(APP_ID, '$1$2 [handle]')
     .replace(/@[\p{L}\p{N}_][\p{L}\p{N}_.]*[\p{L}\p{N}_]/gu, '[handle]')

@@ -23,6 +23,10 @@ export type Config = {
   identityNetwork: NetworkName;
   /** REST used for DID/KYC lookups. Defaults to `rest` when both are the same network. */
   identityRest: string;
+  /** Chain id of the network the ME IDs are read from. */
+  identityChainId: string;
+  /** Interface to listen on; unset means all. */
+  host: string | undefined;
   contract: string;
   port: number;
   publicUrl: string;
@@ -84,6 +88,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     identityNetwork: identityNet,
     // A custom BEACON_REST for the task network also serves its ME ID lookups.
     identityRest: opt(env.BEACON_IDENTITY_REST) ?? (identityNet === network ? rest : NETWORKS[identityNet].rest),
+    identityChainId: NETWORKS[identityNet].chainId,
+    host: opt(env.BEACON_HOST),
     contract: opt(env.BEACON_CONTRACT) ?? '',
     port,
     publicUrl: (opt(env.BEACON_PUBLIC_URL) ?? `http://localhost:${port}`).replace(/\/$/, ''),

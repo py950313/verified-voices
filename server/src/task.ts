@@ -46,7 +46,8 @@ export function parseTaskDef(raw: unknown): TaskDef {
   const groups = new Map<string, number>();
   const questions: Question[] = r.questions.map((q: unknown, i: number) => {
     const o = (q ?? {}) as Record<string, unknown>;
-    const id = typeof o.id === 'string' && /^[a-z0-9_-]{1,32}$/i.test(o.id) ? o.id : `q${i + 1}`;
+    // Names of Object.prototype members are not ids: `answers.__proto__ = x` would not store x.
+    const id = typeof o.id === 'string' && /^[a-z0-9_-]{1,32}$/i.test(o.id) && !(o.id in Object.prototype) && o.id !== '__proto__' ? o.id : `q${i + 1}`;
     if (ids.has(id)) throw new InputError(`duplicate question id ${id}`);
     ids.add(id);
     const text = str(o.text, 500, `question ${id} text`);

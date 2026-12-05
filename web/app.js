@@ -69,6 +69,8 @@ const T = {
     'wallet.rejected': 'The request was declined in ME Pass.',
     'wallet.no_address': 'ME Pass did not return an address.',
     'wallet.failed': 'ME Pass reported an error',
+    'wallet.timeout': 'ME Pass did not answer in time. If it is locked, open ME Pass, unlock it and try again.',
+    'wallet.waiting': 'Waiting for ME Pass: check its window. If it asks for your password, unlock it there.',
     'claim.expired': 'The claim was not signed in time and is no longer valid. Submit your answers again.',
     'lang.confirm': 'Changing the language reloads this page and clears what you have entered. Continue?',
     'net.dev': 'Demo identities are active.',
@@ -155,6 +157,8 @@ const T = {
     'wallet.rejected': '這次請求在 ME Pass 被拒絕了。',
     'wallet.no_address': 'ME Pass 沒有回傳地址。',
     'wallet.failed': 'ME Pass 回報錯誤',
+    'wallet.timeout': 'ME Pass 沒有及時回應。如果錢包鎖著，請打開 ME Pass 解鎖後再試一次。',
+    'wallet.waiting': '等待 ME Pass：請看它跳出的視窗；如果要求輸入密碼，請在那裡解鎖。',
     'claim.expired': '沒有在時限內簽署，這次領取已經失效。請再送出一次答案。',
     'lang.confirm': '切換語言會重新載入這一頁，已填的內容會清空。要繼續嗎？',
     'net.dev': '目前啟用示範身分。',
@@ -200,7 +204,12 @@ function h(tag, attrs = {}, ...children) {
 const app = document.getElementById('app');
 const mount = (...nodes) => app.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false));
 // Failures interrupt a screen reader (alert); progress and other notices are read politely (status).
-const msg = (kind, text) => h('div', { class: `msg ${kind}`, role: kind === 'bad' ? 'alert' : 'status' }, text);
+const msg = (kind, text) => {
+  const el = h('div', { class: `msg ${kind}`, role: kind === 'bad' ? 'alert' : 'status' }, text);
+  // A failure can appear below the fold (the create form is long), so it is brought into view.
+  if (kind === 'bad') requestAnimationFrame(() => el.isConnected && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  return el;
+};
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // Never rejects: a request that did not reach the server comes back as status 0, so every caller
@@ -240,12 +249,20 @@ const wallet = { address: null };
 function walletError(e) {
   const code = String(e?.code || e?.message || (typeof e === 'string' ? e : ''));
   if (/USER_REJECTED/.test(code)) return t('wallet.rejected');
+  if (/TIMEOUT|EXPIRED|LOCKED/i.test(code)) return t('wallet.timeout');
   return code ? `${t('wallet.failed')} (${code})` : t('wallet.failed');
+}
+// While ME Pass has a request open (its window may be asking for the password), a fixed notice says
+// so; otherwise the page only shows a greyed-out button.
+async function walletCall(fn) {
+  const note = h('div', { class: 'wallet-wait', role: 'status' }, t('wallet.waiting'));
+  document.body.append(note);
+  try { return await fn(); } finally { note.remove(); }
 }
 async function connectWallet() {
   if (!window.meWallet) throw new Error(t('no_wallet'));
   let r;
-  try { r = await window.meWallet.connect(JSON.stringify({ appName: 'Verified Voices' })); } catch (e) { throw new Error(walletError(e)); }
+  try { r = await walletCall(() => window.meWallet.connect(JSON.stringify({ appName: 'Verified Voices' }))); } catch (e) { throw new Error(walletError(e)); }
   const a = r?.addressList?.[0];
   wallet.address = typeof a === 'string' ? a : a?.address;
   if (!wallet.address) throw new Error(r?.code ? walletError(r) : t('wallet.no_address'));
@@ -256,7 +273,7 @@ async function execContract(contract, msgObj, funds = []) {
   const p = { initiatingAddress: wallet.address, transactionType: 'ContractExecution', contractAddress: contract, msg: JSON.stringify(msgObj) };
   if (funds.length) p.funds = JSON.stringify(funds);
   let r;
-  try { r = await window.meWallet.requestTransaction(JSON.stringify(p)); } catch (e) { throw new Error(walletError(e)); }
+  try { r = await walletCall(() => window.meWallet.requestTransaction(JSON.stringify(p))); } catch (e) { throw new Error(walletError(e)); }
   if (!r?.txHash) throw new Error(walletError(r));
   return r.txHash;
 }
@@ -532,7 +549,11 @@ function createPage() {
   const regions = h('input', { id: 'c-regions', placeholder: 'twn,phl' });
   const total = h('div', { class: 'muted' });
   const status = h('div');
-  const upd = () => { try { total.textContent = `${t('create.total')}: ${fmtMec((BigInt(toUmec(reward.value)) * BigInt(slots.value || 0)).toString())}`; } catch { total.textContent = ''; } };
+  const upd = () => {
+    const n = Number(slots.value);
+    if (!Number.isInteger(n) || n < 1 || n > 10000) { total.textContent = t('create.bad_slots'); return; }
+    try { total.textContent = `${t('create.total')}: ${fmtMec((BigInt(toUmec(reward.value)) * BigInt(n)).toString())}`; } catch { total.textContent = ''; }
+  };
   slots.oninput = reward.oninput = upd; upd();
   let watching = false;
   // After a task is created the pay button stays off, so a second click cannot pay for a copy.

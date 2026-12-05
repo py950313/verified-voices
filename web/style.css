@@ -57,3 +57,5 @@ pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px
 table.ev td:first-child, table.ev td:last-child { width: auto; text-align: left; }
 table.ev th { font-size: .85rem; color: var(--muted); font-weight: 600; }
 h3 { font-size: 1rem; margin: 1em 0 .3em; }
+
+.wallet-wait { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 10; max-width: min(36rem, 92vw); padding: .7rem 1rem; border-radius: 8px; background: var(--ink); color: var(--card); box-shadow: 0 4px 16px rgba(0,0,0,.25); }

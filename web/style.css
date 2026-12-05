@@ -8,14 +8,17 @@
   :root { --bg: #151714; --card: #1e211d; --ink: #e9ebe6; --muted: #9da196; --line: #30342e; --accent: #4fb596; --accent-ink: #0d1411; --warn: #e0a14a; --bad: #ef7b74; --good: #4fb596; }
 }
 * { box-sizing: border-box; }
+/* The display set on buttons below would otherwise win over the hidden attribute. */
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.55; }
 a { color: var(--accent); }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .brand { font-weight: 700; font-size: 1.1rem; text-decoration: none; color: var(--ink); }
 nav { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 nav a { text-decoration: none; }
-.netbar { background: var(--warn); color: #fff; padding: 6px 20px; font-size: .9rem; }
-main { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
+.netbar { background: var(--warn); color: var(--accent-ink); padding: 6px 20px; font-size: .9rem; }
+/* Titles, options and answers come from other people; a long unbroken string must wrap, not widen the page. */
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; overflow-wrap: anywhere; }
 .foot { max-width: 860px; margin: 0 auto; padding: 16px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); }
 h1 { font-size: 1.6rem; margin: .2em 0 .4em; }
 h2 { font-size: 1.2rem; margin: 1.4em 0 .5em; }
@@ -34,7 +37,7 @@ textarea { min-height: 90px; }
 textarea.code { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; min-height: 320px; }
 .q { padding: 12px 0; border-top: 1px solid var(--line); }
 .q:first-child { border-top: 0; }
-.q.flag { background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 8px; padding: 12px; }
+.q.flag { background: color-mix(in srgb, var(--warn) 12%, transparent); border-radius: 8px; padding: 12px; box-shadow: inset 4px 0 0 var(--warn); }
 .opt { display: flex; gap: 8px; align-items: center; font-weight: 400; margin: 4px 0; }
 .opt input { width: auto; }
 .msg { padding: 10px 14px; border-radius: 8px; margin: 10px 0; border: 1px solid var(--line); }

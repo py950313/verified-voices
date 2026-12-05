@@ -76,7 +76,10 @@ the holder of the secret can turn it into a results token.
 
 - Raw answers stay in the backend database; the chain only has a salted hash.
 - Creators see counts per country and unsigned free text, never DIDs or addresses. A country with
-  fewer than 5 answers is merged into "other"; if that is still under 5 it is only counted.
+  fewer than 5 answers is merged into "other"; if that is still under 5 it is only counted. The
+  overall breakdown (and the AI summary) is made from the answers of the groups that are shown, so
+  it can cover fewer answers than the total; otherwise subtracting the shown countries from it
+  would reveal the answers the floor hides.
 - A consent notice (purpose, recipients including overseas creators, retention, rights) is shown
   before answering. Answers are deleted 90 days after the task deadline.
 - Development identities (for testnet without real ME IDs) are refused at startup on mainnet.
@@ -105,18 +108,20 @@ npm test
 cd mcp && npm install && npm test
 node scripts/e2e-testnet.ts      # full flow on testnet with real transactions
 
-# container (mount a volume that holds the secrets.json matching the contract's verifier key)
+# container (mount a volume that holds the secrets.json matching the contract's verifier key;
+# BEACON_PUBLIC_URL is the address people reach it at, used in the task and results links)
 docker build -t verified-voices .
-docker run -p 8788:8788 -v vv-data:/data -e BEACON_CONTRACT=<address> verified-voices
+docker run -p 8788:8788 -v vv-data:/data -e BEACON_CONTRACT=<address> -e BEACON_PUBLIC_URL=https://<your host> verified-voices
 ```
 
 Configuration is by environment variables, listed in `.env.example`. The server refuses to start
 if it cannot read the contract's config, if its signing key is not the contract's
-`verifier_pubkey`, or if the contract checks ME IDs on chain while the backend reads them from
-another network. When the contract checks ME IDs, the backend applies the contract's minimum KYC
-level too and development identities cannot answer. API requests are rate limited per client
-address (300 a minute, 60 of them POSTs); set `BEACON_TRUST_PROXY` to the number of proxies in
-front (1 for one reverse proxy or tunnel, 2 for a CDN plus the host's proxy).
+`verifier_pubkey`, if the contract checks ME IDs on chain while the backend reads them from
+another network, or if a setting has a value it cannot use (an unknown `BEACON_REQUIRED_KYC`
+level, a limit that is not a whole number). When the contract checks ME IDs, the backend applies
+the contract's minimum KYC level too and development identities cannot answer. API requests are
+rate limited per client address (300 a minute, 60 of them POSTs); set `BEACON_TRUST_PROXY` to the
+number of proxies in front (1 for one reverse proxy or tunnel, 2 for a CDN plus the host's proxy).
 
 ## Deploy
 
@@ -128,7 +133,8 @@ node scripts/deploy.ts --network mainnet --key ../deployer-mainnet.key.json --ad
 ```
 
 Mainnet without `--yes` is a dry run that prints the plan and sends nothing. The deployer only pays
-fees (about 0.01 MEC); `--admin` controls configuration and migrations. The mainnet contract checks
+fees (about 0.015 MEC to store and instantiate, measured on testnet); `--admin` controls
+configuration and migrations. The mainnet contract checks
 ME IDs on chain unless `--no-chain-identity` is given; right after deploying, the script asks the
 new contract for the admin's ME ID to show that the on-chain lookup works. `--code-id <n>` reuses
 code that is already stored (it must be byte-identical to `contract/task_escrow.wasm`; testnet
@@ -144,6 +150,6 @@ it needs that record, and the signing key must be the contract's wasm admin. The
 - Testnet end-to-end: 18/18 checks passed with real transactions through the MCP server, including
   the contract reading a real testnet ME ID and refusing a valid proof from a wallet without one
   (`deployments/testnet-e2e.json`).
-- Tests: contract 11, backend 23, MCP 4.
+- Tests: contract 11, backend 33, MCP 15.
 - Not yet done: mainnet deployment, a public HTTPS host, the ME Pass extension flow tested by a
   person, a live AI summary run (needs an Anthropic API key), mobile (ME Pass Mini App).

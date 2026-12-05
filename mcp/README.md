@@ -10,6 +10,8 @@ Guards, in order:
 3. Every 402 response is recomputed from the agent's own request: chain, the pinned
    `BEACON_CONTRACT`, slots, reward, deadline and funds must all match, or nothing is paid.
 4. Respondent free text is returned inside `<untrusted_respondent_text>` so the model treats it as data.
+5. An order that was paid but not yet confirmed by the backend is kept in `pending.json` (next to
+   the ledger and task tokens in `AGENT_STATE_DIR`); `budget_status` retries its confirmation.
 
 Claude Code / Claude Desktop config:
 

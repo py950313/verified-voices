@@ -7,3 +7,8 @@ mcp/.state/
 .env
 server/data*/
 *.key.json
+# env files with real values, and the backend key or database of a data dir placed elsewhere
+.env.*
+!.env.example
+secrets.json
+*.sqlite-*

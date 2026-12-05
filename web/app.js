@@ -15,7 +15,7 @@ const T = {
     'consent.title': 'Before you answer',
     'consent.body': [
       'Collected: your answers, your ME ID number, and the country on your ID document (from the KYC record on chain).',
-      'Purpose: to give the task creator anonymous, aggregated results and to stop duplicate answers. The creator sees counts by country and unsigned text answers, never your ME ID or address. Countries with fewer than 5 answers are not shown separately.',
+      'Purpose: to give the task creator anonymous, aggregated results and to stop duplicate answers. The creator sees counts by country and unsigned text answers, never your ME ID or address. Countries with fewer than {n} answers are not shown separately.',
       'The task creator may be outside Taiwan (for example the Meta Earth team).',
       'On chain, it is public that your address claimed this task. Your answers are stored off chain; only a salted hash goes on chain.',
       'Answers are kept for 90 days after the task deadline, then deleted. You can ask for access, correction or deletion at any time.',
@@ -56,6 +56,30 @@ const T = {
     'ev.task': 'Task', 'ev.status': 'Status', 'ev.answers': 'Answers', 'ev.reward': 'Reward', 'ev.action': 'Action', 'ev.time': 'Time', 'ev.tx': 'Transaction',
     'ev.txs.none': 'No transactions yet.', 'ev.txs.unavailable': 'The node did not return the transaction list. The numbers above still come from the contract.', 'ev.latest': 'Showing the latest {n} tasks.',
     'home.evidence': 'See the on-chain record',
+    'deny.me_id_inactive': 'The ME ID of this address is not active.',
+    'deny.contract_paused': 'Answering is paused for now. Please come back later.',
+    'results.shown': 'Answers in the groups shown',
+    'err.network': 'Cannot reach the server. Check your connection and try again.',
+    'err.busy': 'Too many requests. Wait a minute and try again.',
+    'err.chain': 'ME Hub could not be reached just now. Try again in a moment.',
+    'err.task_not_found': 'This task does not exist on this site.',
+    'err.token': 'This results link is not valid. Use the full private link you got when the task was created.',
+    'err.generic': 'Something went wrong. Try again.',
+    'try_again': 'Try again',
+    'wallet.rejected': 'The request was declined in ME Pass.',
+    'wallet.no_address': 'ME Pass did not return an address.',
+    'wallet.failed': 'ME Pass reported an error',
+    'claim.expired': 'The claim was not signed in time and is no longer valid. Submit your answers again.',
+    'lang.confirm': 'Changing the language reloads this page and clears what you have entered. Continue?',
+    'net.dev': 'Demo identities are active.',
+    'status.open': 'open', 'status.closed': 'closed', 'results.escrow': 'in escrow',
+    'create.hint': 'choice: options[], optional attention {expected}, consistency {group, key[]}. text: free answer.',
+    'create.bad_json': 'The questions are not valid JSON', 'create.bad_reward': 'The reward must be a number of MEC with at most 8 decimals.',
+    'create.share': 'Link for respondents', 'create.private': 'Private results link',
+    'create.pending': 'The payment was sent, but the task is not confirmed on chain yet. Before paying again, look at the transaction in ME Pass; if it went through, check again here to get your results link.',
+    'create.check': 'Check again',
+    'agents.lead': 'Agents create tasks over HTTP with a 402 Payment Required step, or through the MCP server in the repository (tools: create_task, get_task_status, get_results, close_task, budget_status).',
+    'agents.note': 'The payment is verified from contract state, not from a transaction hash, and only the holder of the secret can turn it into a results token.',
   },
   zh: {
     'nav.create': '建立任務', 'nav.agents': '給 AI agent',
@@ -70,7 +94,7 @@ const T = {
     'consent.title': '作答前請閱讀',
     'consent.body': [
       '蒐集的資料：你的答案、ME ID 編號，以及證件國別（取自鏈上的 KYC 紀錄）。',
-      '目的：提供出題方不具名的彙總結果，並防止重複作答。出題方只看得到各國統計和不具名的文字答案，看不到你的 ME ID 或地址。答案少於 5 份的國家不會單獨顯示。',
+      '目的：提供出題方不具名的彙總結果，並防止重複作答。出題方只看得到各國統計和不具名的文字答案，看不到你的 ME ID 或地址。答案少於 {n} 份的國家不會單獨顯示。',
       '出題方可能在台灣境外（例如 Meta Earth 團隊）。',
       '鏈上會公開「你的地址領取了這個任務」。答案存在鏈下，鏈上只有加鹽的雜湊值。',
       '答案保存到任務截止後 90 天，之後刪除。你隨時可以要求查詢、更正或刪除（個資法第 3 條）。',
@@ -111,13 +135,41 @@ const T = {
     'ev.task': '任務', 'ev.status': '狀態', 'ev.answers': '答案', 'ev.reward': '報酬', 'ev.action': '動作', 'ev.time': '時間', 'ev.tx': '交易',
     'ev.txs.none': '還沒有交易。', 'ev.txs.unavailable': '節點沒有回傳交易列表。上面的數字仍然直接來自合約。', 'ev.latest': '只列出最新的 {n} 個任務。',
     'home.evidence': '查看鏈上紀錄',
+    'deny.me_id_inactive': '這個地址的 ME ID 目前不是有效狀態。',
+    'deny.contract_paused': '目前暫停作答，請稍後再來。',
+    'results.shown': '已顯示分組的答案',
+    'err.network': '連不上伺服器，請檢查網路後再試一次。',
+    'err.busy': '請求太頻繁，請等一分鐘再試。',
+    'err.chain': '目前連不上 ME Hub，請稍後再試。',
+    'err.task_not_found': '這個網站上沒有這個任務。',
+    'err.token': '這個結果連結無效。請使用建立任務時拿到的完整私密連結。',
+    'err.generic': '發生錯誤，請再試一次。',
+    'try_again': '再試一次',
+    'wallet.rejected': '這次請求在 ME Pass 被拒絕了。',
+    'wallet.no_address': 'ME Pass 沒有回傳地址。',
+    'wallet.failed': 'ME Pass 回報錯誤',
+    'claim.expired': '沒有在時限內簽署，這次領取已經失效。請再送出一次答案。',
+    'lang.confirm': '切換語言會重新載入這一頁，已填的內容會清空。要繼續嗎？',
+    'net.dev': '目前啟用示範身分。',
+    'status.open': '開放中', 'status.closed': '已關閉', 'results.escrow': '合約保管中',
+    'create.hint': 'choice 題：options[]，可加 attention {expected}（注意力題）或 consistency {group, key[]}（一致性題）。text 題：自由作答。',
+    'create.bad_json': '題目不是有效的 JSON', 'create.bad_reward': '報酬必須是數字（MEC），最多 8 位小數。',
+    'create.share': '給作答者的連結', 'create.private': '私密結果連結',
+    'create.pending': '付款已送出，但鏈上還沒確認到這個任務。再付一次之前，請先在 ME Pass 查看那筆交易；如果交易已經成功，在這裡再查一次就能拿到結果連結。',
+    'create.check': '再查一次',
+    'agents.lead': 'Agent 可以透過 HTTP 建立任務（中間有一步 402 Payment Required），也可以用 repo 裡的 MCP server（工具：create_task、get_task_status、get_results、close_task、budget_status）。',
+    'agents.note': '付款是從合約狀態驗證的，不看交易雜湊；只有持有 secret 的人能換到結果 token。',
   },
 };
 
-let lang = (() => { try { return localStorage.getItem('lang') || (navigator.language.startsWith('zh') ? 'zh' : 'en'); } catch { return 'en'; } })();
+let lang = (() => {
+  let saved = null;
+  try { saved = localStorage.getItem('lang'); } catch {}
+  return saved === 'zh' || saved === 'en' ? saved : navigator.language.startsWith('zh') ? 'zh' : 'en';
+})();
 const t = (k, vars = {}) => {
   const v = T[lang][k] ?? T.en[k] ?? k;
-  return typeof v === 'string' ? v.replace(/\{(\w+)\}/g, (_, n) => vars[n] ?? '') : v;
+  return typeof v === 'string' ? v.replace(/\{(\w+)\}/g, (m, n) => (n in vars ? vars[n] : m)) : v;
 };
 
 function h(tag, attrs = {}, ...children) {
@@ -133,13 +185,25 @@ function h(tag, attrs = {}, ...children) {
 }
 const app = document.getElementById('app');
 const mount = (...nodes) => app.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false));
-const msg = (kind, text) => h('div', { class: `msg ${kind}` }, text);
+const msg = (kind, text) => h('div', { class: `msg ${kind}`, role: kind === 'bad' ? 'alert' : null }, text);
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+// Never rejects: a request that did not reach the server comes back as status 0, so every caller
+// handles it through the same status check as any other failure.
 async function api(path, opts = {}) {
-  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
-  const body = await r.json().catch(() => ({}));
-  return { status: r.status, body };
+  try {
+    const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
+    const body = await r.json().catch(() => ({}));
+    return { status: r.status, body };
+  } catch {
+    return { status: 0, body: { error: t('err.network') } };
+  }
 }
+// The server's error texts are English. The failures anyone can run into get a message in the
+// page language; the rest (input errors, mostly for task creators) are shown as sent.
+const errText = (r) => r.status === 0 ? t('err.network') : r.status === 429 ? t('err.busy') : r.status >= 500 ? t('err.chain') : r.body?.error || t('err.generic');
+const denyText = (e) => (e.reason && T.en[`deny.${e.reason}`] ? t(`deny.${e.reason}`) : e.reason || e.error || t('err.generic'));
+const statusName = (s) => (T.en[`status.${s}`] ? t(`status.${s}`) : s);
 
 // ---- money: umec has 8 decimals; strings only, no floats ----
 const toUmec = (mec) => {
@@ -157,37 +221,61 @@ const regionName = (r) => r === 'other' ? t('results.other') : r === 'me_earth' 
 
 // ---- ME Pass ----
 const wallet = { address: null };
+// ME Pass reports a failure as a code (TX_USER_REJECTED, TX_SESSION_EXPIRED...), returned or thrown.
+function walletError(e) {
+  const code = String(e?.code || e?.message || (typeof e === 'string' ? e : ''));
+  if (/USER_REJECTED/.test(code)) return t('wallet.rejected');
+  return code ? `${t('wallet.failed')} (${code})` : t('wallet.failed');
+}
 async function connectWallet() {
   if (!window.meWallet) throw new Error(t('no_wallet'));
-  const r = await window.meWallet.connect(JSON.stringify({ appName: 'Verified Voices' }));
+  let r;
+  try { r = await window.meWallet.connect(JSON.stringify({ appName: 'Verified Voices' })); } catch (e) { throw new Error(walletError(e)); }
   const a = r?.addressList?.[0];
   wallet.address = typeof a === 'string' ? a : a?.address;
-  if (!wallet.address) throw new Error('ME Pass did not return an address');
+  if (!wallet.address) throw new Error(r?.code ? walletError(r) : t('wallet.no_address'));
   return wallet.address;
 }
 async function execContract(contract, msgObj, funds = []) {
+  if (!window.meWallet) throw new Error(t('no_wallet'));
   const p = { initiatingAddress: wallet.address, transactionType: 'ContractExecution', contractAddress: contract, msg: JSON.stringify(msgObj) };
   if (funds.length) p.funds = JSON.stringify(funds);
-  const r = await window.meWallet.requestTransaction(JSON.stringify(p));
-  if (!r?.txHash) throw new Error(r?.code || r?.message || 'transaction was not sent');
+  let r;
+  try { r = await window.meWallet.requestTransaction(JSON.stringify(p)); } catch (e) { throw new Error(walletError(e)); }
+  if (!r?.txHash) throw new Error(walletError(r));
   return r.txHash;
 }
+// `onConnected` reports its own failures; a failed connection is shown here and can be retried.
 function connectBlock(onConnected) {
   const status = h('span', { class: 'muted' });
-  const btn = h('button', { onclick: async () => {
+  const failed = h('div');
+  const done = (a) => { status.textContent = `${t('connected')}: ${a}`; status.className = 'mono'; btn.hidden = true; };
+  const btn = h('button', { type: 'button', onclick: async () => {
     btn.disabled = true;
-    try { const a = await connectWallet(); status.textContent = `${t('connected')}: ${a}`; status.className = 'mono'; btn.hidden = true; await onConnected(a); }
-    catch (e) { status.replaceWith(msg('bad', e.message)); btn.disabled = false; }
+    failed.replaceChildren();
+    let a;
+    try { a = await connectWallet(); } catch (e) { failed.replaceChildren(msg('bad', String(e.message || e))); btn.disabled = false; return; }
+    done(a);
+    await onConnected(a);
   } }, t('connect'));
-  if (wallet.address) queueMicrotask(() => onConnected(wallet.address));
-  return h('div', { class: 'row' }, wallet.address ? h('span', { class: 'mono' }, `${t('connected')}: ${wallet.address}`) : btn, status);
+  if (wallet.address) { done(wallet.address); queueMicrotask(() => onConnected(wallet.address)); }
+  return h('div', {}, h('div', { class: 'row' }, btn, status), failed);
 }
 
 let info = null;
+// Counts navigations. A page that awaited the server checks it before drawing, so a slow answer
+// for a page the visitor has already left cannot replace the page they are on now.
+let routeSeq = 0;
+// Set once the visitor has typed or chosen something on the page (see the language switch).
+let dirty = false;
 
 // ---- pages ----
 async function home() {
-  const s = (await api('/api/stats')).body;
+  const seq = routeSeq;
+  const r = await api('/api/stats');
+  if (seq !== routeSeq) return;
+  if (r.status !== 200) return mount(h('h1', {}, t('home.title')), msg('bad', errText(r)));
+  const s = r.body;
   // Testnet answers may come from labelled development identities, so they are not called verified.
   const real = s.network === 'mainnet';
   mount(
@@ -209,8 +297,10 @@ const explorerLink = (base, kind, value, label = value) =>
   base ? h('a', { href: `${base}/${kind}/${value}`, target: '_blank', rel: 'noopener', class: 'mono' }, label) : h('span', { class: 'mono' }, label);
 
 async function evidencePage() {
+  const seq = routeSeq;
   const r = await api('/api/evidence');
-  if (r.status !== 200) return mount(h('h1', {}, t('ev.title')), msg('bad', r.body.error || `HTTP ${r.status}`));
+  if (seq !== routeSeq) return;
+  if (r.status !== 200) return mount(h('h1', {}, t('ev.title')), msg('bad', errText(r)));
   const e = r.body;
   const short = (x) => `${x.slice(0, 10)}…${x.slice(-6)}`;
   mount(
@@ -224,7 +314,7 @@ async function evidencePage() {
     msg(e.chain_identity ? 'ok' : '', t(e.chain_identity ? 'chainid.on' : 'chainid.off')),
     e.tasks?.length ? h('table', { class: 'ev' },
       h('tr', {}, [t('ev.task'), t('ev.status'), t('ev.answers'), t('ev.reward'), t('deadline')].map((x) => h('th', {}, x))),
-      e.tasks.map((x) => h('tr', {}, h('td', {}, `#${x.id}`), h('td', {}, x.status), h('td', {}, `${x.claimed} / ${x.slots}`), h('td', {}, fmtMec(x.reward_per_slot_umec)), h('td', {}, fmtTime(x.deadline))))) : null,
+      e.tasks.map((x) => h('tr', {}, h('td', {}, `#${x.id}`), h('td', {}, statusName(x.status)), h('td', {}, `${x.claimed} / ${x.slots}`), h('td', {}, fmtMec(x.reward_per_slot_umec)), h('td', {}, fmtTime(x.deadline))))) : null,
     e.task_count > (e.tasks?.length ?? 0) ? h('p', { class: 'muted' }, t('ev.latest', { n: e.tasks.length })) : null,
     h('h2', {}, t('ev.txs')),
     e.recent_txs?.length ? h('table', { class: 'ev' },
@@ -233,7 +323,7 @@ async function evidencePage() {
   );
 }
 
-function summaryCard(id, token, excludeLow) {
+function summaryCard(id, token, excludeLow, partial) {
   const box = h('div', { class: 'card' });
   const issues = (list) => h('ol', {}, list.map((x) => h('li', {}, h('strong', {}, x.issue), ` (${x.mentions} ${t('ai.mentions')})`, h('div', { class: 'muted' }, x.example))));
   const failed = h('div', {});
@@ -243,10 +333,9 @@ function summaryCard(id, token, excludeLow) {
     btn.textContent = t('ai.making');
     failed.replaceChildren();
     // A failed call (model error, rate limit, network) leaves the button usable for another try.
-    const r = await api(`/api/tasks/${id}/summary?exclude_low=${excludeLow ? 1 : 0}&lang=${lang}`, { method: 'POST', headers: { 'x-task-token': token }, body: '{}' })
-      .catch((e) => ({ status: 0, body: { error: String(e.message || e) } }));
+    const r = await api(`/api/tasks/${id}/summary?exclude_low=${excludeLow ? 1 : 0}&lang=${lang}`, { method: 'POST', headers: { 'x-task-token': token }, body: '{}' });
     if (r.status !== 200) {
-      failed.replaceChildren(...[msg('bad', r.body.error || 'error'), skipped(r.body.answers_without_ai_notice)].filter(Boolean));
+      failed.replaceChildren(...[msg('bad', r.body.error || errText(r)), skipped(r.body.answers_without_ai_notice)].filter(Boolean));
       btn.disabled = false;
       btn.textContent = t('ai.retry');
       return;
@@ -254,7 +343,7 @@ function summaryCard(id, token, excludeLow) {
     const s = r.body.summary;
     const parts = [
       h('h2', {}, t('ai.title')),
-      s.overall?.length ? [h('h3', {}, t('ai.overall')), issues(s.overall)] : null,
+      s.overall?.length ? [h('h3', {}, t(partial ? 'results.shown' : 'ai.overall')), issues(s.overall)] : null,
       (s.by_group || []).filter((g) => g.issues?.length && g.group !== 'all').map((g) => [h('h3', {}, regionName(g.group)), issues(g.issues)]),
       s.note ? h('p', { class: 'muted' }, s.note) : null,
       skipped(r.body.answers_without_ai_notice),
@@ -268,10 +357,23 @@ function summaryCard(id, token, excludeLow) {
 }
 
 async function taskPage(id) {
+  const seq = routeSeq;
   const r = await api(`/api/tasks/${id}`);
-  if (r.status !== 200) return mount(msg('bad', r.body.error || 'not found'));
+  if (seq !== routeSeq) return;
+  if (r.status !== 200) return mount(msg('bad', r.status === 404 ? t('err.task_not_found') : errText(r)));
   const task = r.body;
   const area = h('div');
+  // A task that takes no more answers says so before anyone installs or connects a wallet. Closed
+  // and full come from the chain; the deadline is compared with this device's clock, which may be
+  // wrong, so that case only adds a notice and the backend still decides after connecting.
+  const over = task.status !== 'open' ? 'task_closed' : task.claimed >= task.slots ? 'task_full' : null;
+  const check = async (address) => {
+    area.replaceChildren(msg('', t('checking')));
+    const e = await api(`/api/tasks/${id}/eligibility`, { method: 'POST', body: JSON.stringify({ address }) });
+    if (e.status !== 200) return area.replaceChildren(msg('bad', errText(e)), h('button', { type: 'button', class: 'secondary', onclick: () => check(address) }, t('try_again')));
+    if (!e.body.eligible) return area.replaceChildren(msg('bad', denyText(e.body)));
+    area.replaceChildren(answerForm(task, address));
+  };
   mount(
     h('h1', {}, task.title),
     task.description ? h('p', {}, task.description) : null,
@@ -279,33 +381,42 @@ async function taskPage(id) {
       h('div', { class: 'card' }, h('div', { class: 'muted' }, t('reward')), h('strong', {}, fmtMec(task.reward_per_slot_umec)), ' ', t('per_answer')),
       h('div', { class: 'card' }, h('div', { class: 'muted' }, t('slots')), h('strong', {}, `${task.claimed} / ${task.slots}`)),
       h('div', { class: 'card' }, h('div', { class: 'muted' }, t('deadline')), h('strong', {}, fmtTime(task.deadline)))),
-    connectBlock(async (address) => {
-      area.replaceChildren(msg('', t('checking')));
-      const e = (await api(`/api/tasks/${id}/eligibility`, { method: 'POST', body: JSON.stringify({ address }) })).body;
-      if (!e.eligible) return area.replaceChildren(msg('bad', t(`deny.${e.reason}`) || e.reason || e.error));
-      area.replaceChildren(answerForm(task, address));
-    }),
+    over ? msg('warn', t(`deny.${over}`)) : [Date.now() / 1000 >= task.deadline ? msg('warn', t('deny.task_expired')) : null, connectBlock(check)],
     area,
   );
 }
+
+// The backend signs claims that stay valid for 540 seconds (PROOF_TTL in server/src/service.ts).
+// Counted here from when the answer came back, so it does not depend on this device's clock.
+const CLAIM_WINDOW_MS = 8 * 60 * 1000;
 
 function answerForm(task, address) {
   const form = h('form', { class: 'card' });
   const status = h('div');
   const qEls = {};
   for (const q of task.questions) {
-    const box = h('div', { class: 'q' }, h('label', {}, q.text));
-    if (q.type === 'choice') q.options.forEach((o, i) => box.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: q.id, value: String(i), required: true }), o)));
-    else box.append(h('textarea', { name: q.id, required: true, maxlength: String(q.maxLength || 1000) }));
+    // The question text names its radio group or text box for screen readers.
+    const label = `q-${q.id}`;
+    const box = h('div', { class: 'q' });
+    if (q.type === 'choice') {
+      box.setAttribute('role', 'radiogroup');
+      box.setAttribute('aria-labelledby', label);
+      box.append(h('label', { id: label }, q.text));
+      q.options.forEach((o, i) => box.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: q.id, value: String(i), required: true }), o)));
+    } else {
+      box.append(h('label', { for: `${label}-text` }, q.text), h('textarea', { id: `${label}-text`, name: q.id, required: true, maxlength: String(q.maxLength || 1000) }));
+    }
     qEls[q.id] = box;
     form.append(box);
   }
   const consent = h('input', { type: 'checkbox', required: true });
   // Sent with the answer so the backend knows this respondent saw the AI line of the notice.
   const aiNotice = !!info?.aiSummary;
+  // The notice states the server's k-anonymity floor (BEACON_MIN_GROUP), 5 unless configured.
+  const notice = [...t('consent.body'), ...(aiNotice ? [t('consent.ai')] : [])].map((x) => x.replace('{n}', info?.minGroup ?? 5));
   form.append(
     h('div', { class: 'consent card' }, h('strong', {}, t('consent.title')),
-      h('ul', {}, [...t('consent.body'), ...(aiNotice ? [t('consent.ai')] : [])].map((x) => h('li', {}, x))),
+      h('ul', {}, notice.map((x) => h('li', {}, x))),
       h('label', { class: 'opt' }, consent, t('consent.agree'))),
     h('button', { type: 'submit' }, t('submit')), status,
   );
@@ -316,26 +427,42 @@ function answerForm(task, address) {
     for (const q of task.questions) answers[q.id] = q.type === 'choice' ? Number(fd.get(q.id)) : String(fd.get(q.id) || '');
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
-    Object.values(qEls).forEach((e) => e.classList.remove('flag'));
+    Object.values(qEls).forEach((e) => { e.classList.remove('flag'); e.removeAttribute('aria-invalid'); });
     const r = await api(`/api/tasks/${task.task_id}/submit`, { method: 'POST', body: JSON.stringify({ address, answers, consent: consent.checked, ai_notice: aiNotice }) });
     if (r.status === 422 && r.body.retry) {
-      r.body.problems.forEach((p) => qEls[p]?.classList.add('flag'));
+      r.body.problems.forEach((p) => { qEls[p]?.classList.add('flag'); qEls[p]?.setAttribute('aria-invalid', 'true'); });
       status.replaceChildren(msg('warn', t('retry')));
       btn.disabled = false;
       return;
     }
-    if (r.status !== 200) { status.replaceChildren(msg('bad', r.body.error || 'error')); btn.disabled = false; return; }
+    if (r.status !== 200) {
+      // 403 carries the same reason codes as the eligibility check (the task filled up meanwhile, for example).
+      status.replaceChildren(msg('bad', r.status === 403 && r.body.reason ? denyText(r.body) : errText(r)));
+      btn.disabled = false;
+      return;
+    }
+    const issued = performance.now();
+    const failed = h('div');
     const claimBtn = h('button', { type: 'button', onclick: async () => {
+      failed.replaceChildren();
+      // The contract refuses an expired claim, so the answers are sent again for a fresh one.
+      if (performance.now() - issued > CLAIM_WINDOW_MS) {
+        status.replaceChildren(msg('warn', t('claim.expired')));
+        btn.hidden = false;
+        btn.disabled = false;
+        return;
+      }
       claimBtn.disabled = true;
-      try {
-        const tx = await execContract(r.body.contract, r.body.msg);
-        await new Promise((ok) => setTimeout(ok, 6000));
-        await api(`/api/tasks/${task.task_id}/claimed`, { method: 'POST', body: '{}' });
-        form.replaceWith(h('div', { class: 'card' }, msg('ok', t('claimed')), h('div', { class: 'mono' }, `tx ${tx}`)));
-      } catch (e) { status.append(msg('bad', String(e.message || e))); claimBtn.disabled = false; }
+      let tx;
+      try { tx = await execContract(r.body.contract, r.body.msg); } catch (e) { failed.replaceChildren(msg('bad', String(e.message || e))); claimBtn.disabled = false; return; }
+      // The transaction is out. Telling the backend is only a nudge (it reads the claims from the
+      // chain whenever results are opened), so a failure here must not look like a failed claim.
+      await sleep(6000);
+      await api(`/api/tasks/${task.task_id}/claimed`, { method: 'POST', body: '{}' });
+      form.replaceWith(h('div', { class: 'card' }, msg('ok', t('claimed')), h('div', { class: 'mono' }, `tx ${tx}`)));
     } }, t('sign_claim'));
     btn.hidden = true;
-    status.replaceChildren(r.body.low_quality ? msg('warn', t('low_quality')) : null, msg('ok', t('claim_ready')), claimBtn);
+    status.replaceChildren(...[r.body.low_quality ? msg('warn', t('low_quality')) : null, msg('ok', t('claim_ready')), claimBtn, failed].filter(Boolean));
   });
   return form;
 }
@@ -352,83 +479,141 @@ const TEMPLATE = {
   ],
 };
 
+// A sent payment whose task is not confirmed yet: { path, secret, tx, at }. The secret is the only
+// way to turn the payment into a results link, so it is kept in this browser until the backend
+// has confirmed the task; a reload, a click on another page or a slow node must not lose it.
+const pendingOrder = {
+  get() { try { return JSON.parse(localStorage.getItem('pendingOrder')); } catch { return null; } },
+  set(v) { try { if (v) localStorage.setItem('pendingOrder', JSON.stringify(v)); else localStorage.removeItem('pendingOrder'); } catch {} },
+};
+// The links of the task created last, kept until the tab is reloaded: they are shown only once,
+// and re-drawing the page (language switch, back and forward) must not drop them.
+let created = null;
+
 function createPage() {
-  const q = h('textarea', { class: 'code' }, JSON.stringify(TEMPLATE, null, 2));
-  const slots = h('input', { type: 'number', min: '1', max: '10000', value: '20' });
-  const reward = h('input', { value: '0.01' });
-  const days = h('input', { type: 'number', min: '1', max: '90', value: '7' });
-  const regions = h('input', { placeholder: 'twn,phl' });
+  const q = h('textarea', { class: 'code', id: 'c-def', spellcheck: 'false' }, JSON.stringify(TEMPLATE, null, 2));
+  const slots = h('input', { id: 'c-slots', type: 'number', min: '1', max: '10000', value: '20' });
+  const reward = h('input', { id: 'c-reward', inputmode: 'decimal', value: '0.01' });
+  const days = h('input', { id: 'c-days', type: 'number', min: '1', max: '90', value: '7' });
+  const regions = h('input', { id: 'c-regions', placeholder: 'twn,phl' });
   const total = h('div', { class: 'muted' });
   const status = h('div');
   const upd = () => { try { total.textContent = `${t('create.total')}: ${fmtMec((BigInt(toUmec(reward.value)) * BigInt(slots.value || 0)).toString())}`; } catch { total.textContent = ''; } };
   slots.oninput = reward.oninput = upd; upd();
+  let watching = false;
+  const ready = () => { pay.disabled = watching || !wallet.address; };
+  const showDone = (b) => status.replaceChildren(msg('ok', t('create.done')),
+    h('p', {}, `${t('create.share')}: `, h('a', { class: 'mono', href: b.task_url }, b.task_url)),
+    h('p', {}, `${t('create.private')}: `, h('a', { class: 'mono', href: b.results_url }, b.results_url)));
+  // Asks the backend until the payment shows in contract state (about two minutes a round).
+  const watch = async (order) => {
+    watching = true;
+    ready();
+    status.replaceChildren(msg('', `${t('create.waiting')} ${order.tx}`));
+    for (let i = 0; i < 24; i++) {
+      if (i) await sleep(5000);
+      // The visitor left this page: stop, and leave the order for the page that is drawn next.
+      if (!status.isConnected) return;
+      const c = await api(order.path, { method: 'POST', body: JSON.stringify({ secret: order.secret }) });
+      if (!status.isConnected) return;
+      if (c.status === 200) {
+        pendingOrder.set(null);
+        created = c.body;
+        watching = false;
+        ready();
+        return showDone(created);
+      }
+      // 402 is "not on chain yet"; no answer, 429 and 5xx pass. The rest will not change by
+      // waiting: the order is unknown here, or its payment does not match it.
+      const dead = [403, 404, 409].includes(c.status);
+      // An order found again after a reload or a later visit is given up after an hour.
+      if (dead || (c.status === 402 && Date.now() - order.at > 3600 * 1000)) {
+        pendingOrder.set(null);
+        watching = false;
+        ready();
+        return status.replaceChildren(...(dead ? [msg('bad', errText(c))] : []));
+      }
+    }
+    watching = false;
+    ready();
+    status.replaceChildren(msg('warn', `${t('create.pending')} ${order.tx}`), h('button', { type: 'button', class: 'secondary', onclick: () => watch(order) }, t('create.check')));
+  };
   const pay = h('button', { type: 'button', disabled: true, onclick: async () => {
     pay.disabled = true;
+    status.replaceChildren();
+    let o, tx;
     try {
-      const def = JSON.parse(q.value);
+      let def, umec;
+      try { def = JSON.parse(q.value); } catch (e) { throw new Error(`${t('create.bad_json')}: ${e.message}`); }
+      try { umec = toUmec(reward.value); } catch { throw new Error(t('create.bad_reward')); }
       const reg = regions.value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-      if (reg.length) def.conditions = { ...(def.conditions || {}), regions: reg };
-      const order = await api('/api/orders', { method: 'POST', body: JSON.stringify({ source: 'web', task: def, slots: Number(slots.value), reward_per_slot_umec: toUmec(reward.value), deadline: Math.floor(Date.now() / 1000) + Number(days.value) * 86400 }) });
-      if (order.status !== 402) throw new Error(order.body.error || 'order failed');
-      const o = order.body;
-      const tx = await execContract(o.payment.contract, o.payment.msg, o.payment.funds);
-      status.replaceChildren(msg('', `${t('create.waiting')} ${tx}`));
-      for (let i = 0; i < 20; i++) {
-        await new Promise((ok) => setTimeout(ok, 5000));
-        const c = await api(o.confirm.path, { method: 'POST', body: JSON.stringify({ secret: o.secret }) });
-        if (c.status === 200) {
-          return status.replaceChildren(msg('ok', t('create.done')),
-            h('p', {}, 'Share: ', h('a', { href: c.body.task_url }, c.body.task_url)),
-            h('p', {}, 'Private results: ', h('a', { href: c.body.results_url }, c.body.results_url)));
-        }
-        if (c.status !== 402) throw new Error(c.body.error || 'confirm failed');
-      }
-      throw new Error('timed out waiting for the payment');
-    } catch (e) { status.append(msg('bad', String(e.message || e))); pay.disabled = false; }
+      if (reg.length && def && typeof def === 'object') def.conditions = { ...(def.conditions || {}), regions: reg };
+      // The backend allows at most 90 days by its own clock; a few minutes less, so the longest
+      // choice still passes when this device's clock runs a little fast.
+      const open = Math.min(Number(days.value) * 86400, 90 * 86400 - 300);
+      const order = await api('/api/orders', { method: 'POST', body: JSON.stringify({ source: 'web', task: def, slots: Number(slots.value), reward_per_slot_umec: umec, deadline: Math.floor(Date.now() / 1000) + open }) });
+      if (order.status !== 402) throw new Error(errText(order));
+      o = order.body;
+      tx = await execContract(o.payment.contract, o.payment.msg, o.payment.funds);
+    } catch (e) { status.replaceChildren(msg('bad', String(e.message || e))); ready(); return; }
+    const order = { path: o.confirm.path, secret: o.secret, tx, at: Date.now() };
+    pendingOrder.set(order);
+    watch(order);
   } }, t('create.pay'));
   mount(
     h('h1', {}, t('create.title')), h('p', {}, t('create.lead')),
     h('div', { class: 'card' },
-      h('label', {}, t('create.questions')), q,
-      h('p', { class: 'muted' }, 'choice: options[], optional attention {expected}, consistency {group, key[]}. text: free answer.'),
-      h('div', { class: 'grid' }, h('div', {}, h('label', {}, t('create.slots')), slots), h('div', {}, h('label', {}, t('create.reward')), reward), h('div', {}, h('label', {}, t('create.days')), days)),
-      h('label', {}, t('create.regions')), regions, total),
-    connectBlock(async () => { pay.disabled = false; }), h('p'), pay, status,
+      h('label', { for: 'c-def' }, t('create.questions')), q,
+      h('p', { class: 'muted' }, t('create.hint')),
+      h('div', { class: 'grid' }, h('div', {}, h('label', { for: 'c-slots' }, t('create.slots')), slots), h('div', {}, h('label', { for: 'c-reward' }, t('create.reward')), reward), h('div', {}, h('label', { for: 'c-days' }, t('create.days')), days)),
+      h('label', { for: 'c-regions' }, t('create.regions')), regions, total),
+    connectBlock(async () => ready()), h('p'), pay, status,
   );
+  const waiting = pendingOrder.get();
+  if (typeof waiting?.path === 'string' && waiting.path.startsWith('/api/orders/') && waiting.secret) watch(waiting);
+  else if (created) showDone(created);
 }
 
 async function resultsPage(id, token, excludeLow = false) {
+  const seq = routeSeq;
   const r = await api(`/api/tasks/${id}/results?exclude_low=${excludeLow ? 1 : 0}`, { headers: { 'x-task-token': token } });
-  if (r.status !== 200) return mount(msg('bad', r.body.error || 'error'));
+  if (seq !== routeSeq) return;
+  if (r.status !== 200) return mount(msg('bad', r.status === 403 ? t('err.token') : r.status === 404 ? t('err.task_not_found') : errText(r)));
   const d = r.body;
-  const qs = Object.fromEntries(d.questions.map((q) => [q.id, q]));
+  // The overall breakdown leaves out answers of groups under the k-anonymity floor (they are only
+  // counted), so it is not called "all answers" when some are missing from it.
+  const partial = !!d.overall && d.overall.n < d.total;
   const toggle = h('input', { type: 'checkbox', checked: excludeLow, onchange: () => resultsPage(id, token, toggle.checked) });
   const groupView = (g) => h('div', { class: 'card' },
-    h('h2', {}, g.group === 'all' ? t('results.all') : regionName(g.group), ` (${g.n})`),
+    h('h2', {}, g.group === 'all' ? t(partial ? 'results.shown' : 'results.all') : regionName(g.group), ` (${g.n})`),
     d.questions.map((q) => q.type === 'choice'
       ? h('div', {}, h('strong', {}, q.text), h('table', {}, q.options.map((o, i) => {
           const n = g.choices[q.id][i];
           return h('tr', {}, h('td', {}, o), h('td', { style: 'width:45%' }, h('div', { class: 'bar', style: `width:${g.n ? (100 * n) / g.n : 0}%` })), h('td', {}, String(n)));
         })))
       : h('div', {}, h('strong', {}, q.text), h('ul', { class: 'texts' }, (g.texts[q.id] || []).map((x) => h('li', {}, x))))));
-  const closeBtn = h('button', { class: 'secondary', onclick: async () => {
+  const closeFailed = h('div');
+  const closeBtn = h('button', { type: 'button', class: 'secondary', onclick: async () => {
+    closeBtn.disabled = true;
+    closeFailed.replaceChildren();
     try {
       if (!wallet.address) await connectWallet();
-      const c = (await api(`/api/tasks/${id}/close-msg`, { headers: { 'x-task-token': token } })).body;
-      const tx = await execContract(c.contract, c.msg);
+      const c = await api(`/api/tasks/${id}/close-msg`, { headers: { 'x-task-token': token } });
+      if (c.status !== 200) throw new Error(errText(c));
+      const tx = await execContract(c.body.contract, c.body.msg);
       closeBtn.replaceWith(msg('ok', `tx ${tx}`));
-    } catch (e) { closeBtn.after(msg('bad', String(e.message || e))); }
+    } catch (e) { closeFailed.replaceChildren(msg('bad', String(e.message || e))); closeBtn.disabled = false; }
   } }, t('results.close'));
   mount(
     h('h1', {}, `${t('results.title')}: ${d.title}`),
-    h('p', { class: 'muted' }, `${d.total} / ${d.chain.slots} · ${d.lowQuality} ${t('results.low')} · ${d.chain.status} · escrow ${fmtMec(d.chain.escrow)}`),
+    h('p', { class: 'muted' }, `${d.total} / ${d.chain.slots} · ${d.lowQuality} ${t('results.low')} · ${statusName(d.chain.status)} · ${t('results.escrow')} ${fmtMec(d.chain.escrow)}`),
     h('label', { class: 'opt' }, toggle, t('results.exclude')),
     d.overall ? groupView(d.overall) : msg('warn', t('results.none', { n: d.minGroup })),
-    info?.aiSummary && d.overall && d.questions.some((q) => q.type === 'text') ? summaryCard(id, token, excludeLow) : null,
+    info?.aiSummary && d.overall && d.questions.some((q) => q.type === 'text') ? summaryCard(id, token, excludeLow, partial) : null,
     d.groups.length ? h('h2', {}, t('results.byCountry')) : null,
     d.groups.map(groupView),
     d.suppressed ? h('p', { class: 'muted' }, `${d.suppressed} ${t('results.suppressed', { n: d.minGroup })}`) : null,
-    d.chain.status === 'open' ? closeBtn : null,
+    d.chain.status === 'open' ? [closeBtn, closeFailed] : null,
   );
 }
 
@@ -436,7 +621,7 @@ function agentsPage() {
   const base = location.origin;
   mount(
     h('h1', {}, t('agents.title')),
-    h('p', {}, 'Agents create tasks over HTTP with a 402 Payment Required step, or through the MCP server in the repository (tools: create_task, get_task_status, get_results, close_task).'),
+    h('p', {}, t('agents.lead')),
     h('pre', {}, `POST ${base}/api/orders
 { "task": { "title": "...", "questions": [...] },
   "slots": 20, "reward_per_slot_umec": "1000000", "deadline": <unix seconds> }
@@ -449,18 +634,27 @@ POST ${base}/api/orders/<order_id>/confirm  { "secret": "..." }
 -> 200 { "task_id", "token", "results_url" }
 
 GET ${base}/api/tasks/<id>/results  (header x-task-token: <token>)`),
-    h('p', { class: 'muted' }, 'The payment is verified from contract state, not from a transaction hash, and only the holder of the secret can turn it into a results token.'),
+    h('p', { class: 'muted' }, t('agents.note')),
   );
 }
 
 // ---- router ----
 async function route() {
+  const seq = ++routeSeq;
+  dirty = false;
   const hash = location.hash.slice(1) || '/';
   const [path, query] = hash.split('?');
   const params = new URLSearchParams(query || '');
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
   document.getElementById('lang').textContent = lang === 'zh' ? 'English' : '中文';
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
+  // Asked again on the next navigation if the server could not be reached this time.
+  if (!info) {
+    const r = await api('/api/info');
+    if (r.status === 200) info = r.body;
+    if (seq !== routeSeq) return;
+  }
+  netbar();
   let m;
   try {
     if ((m = path.match(/^\/task\/(\d+)$/))) return await taskPage(m[1]);
@@ -474,19 +668,19 @@ async function route() {
   }
 }
 
+function netbar() {
+  const bar = document.getElementById('netbar');
+  bar.hidden = info?.network !== 'testnet';
+  bar.textContent = t('net.testnet') + (info?.devIdentities ? ` ${t('net.dev')}` : '');
+}
+// Switching language draws the page again, which would empty a half-filled form or drop a claim
+// that is waiting for a signature, so the visitor is asked first.
+app.addEventListener('input', (ev) => { if (ev.target.type !== 'checkbox') dirty = true; });
 document.getElementById('lang').addEventListener('click', () => {
+  if (dirty && !confirm(t('lang.confirm'))) return;
   lang = lang === 'zh' ? 'en' : 'zh';
   try { localStorage.setItem('lang', lang); } catch {}
   route();
 });
 window.addEventListener('hashchange', route);
-function netbar() {
-  const bar = document.getElementById('netbar');
-  bar.hidden = info?.network !== 'testnet';
-  bar.textContent = t('net.testnet') + (info?.devIdentities ? ' DEVELOPMENT IDENTITIES ACTIVE.' : '');
-}
-info = (await api('/api/info')).body;
-window.addEventListener('hashchange', netbar);
-document.getElementById('lang').addEventListener('click', netbar);
-netbar();
 route();

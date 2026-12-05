@@ -15,7 +15,12 @@ export type GroupResult = {
   texts: Record<string, string[]>;
 };
 
-export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number, excludeLow: boolean) {
+/**
+ * `orderKey` is a backend secret that fixes the order of the free-text lists. Each answer_hash is
+ * public on chain next to its DID and address, so an order derived from the hash alone would let
+ * anyone holding the results match every answer to a person.
+ */
+export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number, excludeLow: boolean, orderKey: Buffer) {
   const used = subs.filter((s) => !(excludeLow && s.low_quality));
   const byRegion = new Map<string, SubmissionRow[]>();
   for (const s of used) {
@@ -39,8 +44,9 @@ export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number,
       if (q.type === 'choice') choices[q.id] = q.options.map(() => 0);
       else texts[q.id] = [];
     }
-    // Stable but unlinkable order: sorted by a hash, not by time or DID.
-    const ordered = [...list].sort((a, b) => sha256hex(a.answer_hash).localeCompare(sha256hex(b.answer_hash)));
+    // Stable but unlinkable order: sorted by a keyed hash, not by time, DID or anything on chain.
+    const rank = (s: SubmissionRow) => sha256hex(Buffer.concat([orderKey, Buffer.from(`results-order|${s.answer_hash}`)]));
+    const ordered = list.map((s) => ({ s, r: rank(s) })).sort((a, b) => a.r.localeCompare(b.r)).map((x) => x.s);
     for (const s of ordered) {
       const a = JSON.parse(s.answers) as Record<string, number | string>;
       for (const q of def.questions) {
@@ -52,6 +58,10 @@ export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number,
   };
 
   const total = used.length;
+  // The overall breakdown covers the answers of the shown groups only. With the suppressed answers
+  // in it, "overall minus the shown countries" would be exactly the answers the floor hides. Some
+  // group is shown whenever the total reaches the floor, so below the floor this is empty.
+  const visible = [...shown.values()].flat();
   return {
     total,
     lowQuality: subs.filter((s) => s.low_quality).length,
@@ -59,7 +69,7 @@ export function aggregate(def: TaskDef, subs: SubmissionRow[], minGroup: number,
     minGroup,
     suppressed,
     // Below the floor even the overall breakdown could identify people, so only the count is shown.
-    overall: total >= minGroup ? build('all', used, true) : null,
+    overall: visible.length ? build('all', visible, true) : null,
     groups: [...shown].sort((a, b) => b[1].length - a[1].length).map(([g, list]) => build(g, list, true)),
   };
 }

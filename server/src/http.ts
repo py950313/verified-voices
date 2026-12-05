@@ -95,7 +95,15 @@ export function createServer(svc: Service, webDir: string, opts: HttpOptions = {
   const all = rateLimiter(opts.rateLimit.perMinute);
   const writes = rateLimiter(opts.rateLimit.writesPerMinute);
   return http.createServer(async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://local');
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', 'http://local');
+    } catch {
+      // A request target that is not a URL (`GET //`) is the client's mistake. Thrown from this async
+      // handler it would be an unhandled rejection, which ends the process.
+      res.writeHead(400).end('bad request');
+      return;
+    }
     const p = url.pathname;
     const m = req.method ?? 'GET';
     let match: RegExpMatchArray | null;

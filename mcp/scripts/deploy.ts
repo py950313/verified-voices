@@ -5,7 +5,7 @@
 //   node scripts/deploy.ts --new-key <file>          # make a fresh deployer key and print its address
 //
 // Mainnet without --yes is a dry run: it prints what would be sent and the expected fee, and sends
-// nothing. The deployer key only pays fees (about 0.01 MEC); `--admin` (the user's own ME Pass or
+// nothing. The deployer key only pays fees (about 0.015 MEC); `--admin` (the user's own ME Pass or
 // cold wallet) controls config changes and migrations. On mainnet the contract checks each
 // respondent's ME ID on chain (`chain_identity`), unless --no-chain-identity is given.
 //
@@ -89,7 +89,9 @@ const plan = {
   network, chain_id: live, deployer: address, deployer_balance_umec: balance, wasm: path.relative(root, a.wasm), wasm_bytes: wasm.length,
   action: `${reuse ? `reuse code ${reuse}` : 'upload'} + ${a.migrate ? 'migrate existing contract' : 'instantiate'}`, instantiate_msg: a.migrate ? undefined : init,
   ...(a.migrate ? { contract: prev!.contract, ...migrateSigner } : { wasm_admin: admin }), verifier_data_dir: path.relative(root, dataDir),
-  expected_fee: 'about 0.01 MEC (store ~6.5M gas + instantiate ~0.2M gas at 0.1 umec/gas)',
+  // Measured on testnet for this wasm (code 50): 1454669 umec to store, 41827 to instantiate, 36487 to migrate.
+  expected_fee: reuse ? 'about 0.0005 MEC (instantiate or migrate, ~0.4M gas limit at 0.1 umec/gas)'
+    : 'about 0.015 MEC (store ~14.5M gas limit + instantiate or migrate ~0.4M at 0.1 umec/gas)',
 };
 console.log(JSON.stringify(plan, null, 1));
 if (migrateSigner && !migrateSigner.signer_is_admin) {
@@ -100,7 +102,10 @@ if (mainnet && !a.yes) {
   console.log('\nDRY RUN: nothing sent. Re-run with --yes after the owner has approved this exact plan.');
   process.exit(0);
 }
-if (BigInt(balance) < 2_000_000n) throw new Error(`deployer ${address} has ${balance} umec; fund it with at least 0.02 MEC first`);
+// Storing the code is nearly all of the fee. A re-run with --code-id (after a run that stored the
+// code and then failed) comes from a wallet that has already paid for it, so it needs far less.
+const needed = reuse ? 200_000n : 2_000_000n;
+if (BigInt(balance) < needed) throw new Error(`deployer ${address} has ${balance} umec; fund it with at least ${reuse ? '0.002' : '0.02'} MEC first`);
 
 let up: { codeId: number; transactionHash: string | null };
 if (reuse) {

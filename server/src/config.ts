@@ -67,6 +67,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const identityNet = (opt(env.BEACON_IDENTITY_NETWORK) ?? network) as NetworkName;
   if (!(identityNet in NETWORKS)) throw new Error('BEACON_IDENTITY_NETWORK must be testnet or mainnet');
   const port = int(env, 'PORT', 8788, 1, 65535);
+  // A level name the eligibility check does not know would quietly count as level two.
+  const requiredKycLevel = opt(env.BEACON_REQUIRED_KYC) ?? 'KYC_LEVEL_TWO';
+  if (!/^KYC_LEVEL_(ONE|TWO|THREE|FOUR|FIVE)$/.test(requiredKycLevel)) {
+    throw new Error(`BEACON_REQUIRED_KYC must be KYC_LEVEL_ONE to KYC_LEVEL_FIVE, got "${requiredKycLevel}"`);
+  }
   const rest = opt(env.BEACON_REST) ?? n.rest;
   return {
     network,
@@ -81,7 +86,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: (opt(env.BEACON_PUBLIC_URL) ?? `http://localhost:${port}`).replace(/\/$/, ''),
     dataDir: opt(env.BEACON_DATA_DIR) ?? path.join(here, '..', 'data'),
     webDir: opt(env.BEACON_WEB_DIR) ?? path.join(here, '..', '..', 'web'),
-    requiredKycLevel: opt(env.BEACON_REQUIRED_KYC) ?? 'KYC_LEVEL_TWO',
+    requiredKycLevel,
     credit: { start: 100, lowQualityPenalty: 20, threshold: 60 },
     minGroup: int(env, 'BEACON_MIN_GROUP', 5, 1),
     retentionDays: int(env, 'BEACON_RETENTION_DAYS', 90, 1),

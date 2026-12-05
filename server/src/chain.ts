@@ -60,12 +60,22 @@ export function restChain(cfg: Config): Chain {
       const dev: DevIdentity | undefined = cfg.devIdentities[address];
       if (dev) return { did: dev.did, kycLevel: dev.kycLevel, status: 'DID_STATUS_ACTIVE', region: dev.region, dev: true };
       const r = await getJson(`${cfg.identityRest}/metaearth/did/did?address=${encodeURIComponent(address)}`);
-      const info = r.body?.info;
-      if (!info?.did) return null;
+      const info = r.status === 200 ? r.body?.info : undefined;
+      if (!info?.did) {
+        // "No ME ID" is the node's own answer: HTTP 500 "DID not found", 400 for an address it cannot
+        // decode, or a record without a DID. Any other reply is a failing node or proxy, and must not
+        // tell a verified person that they have no ME ID.
+        const answered = r.status === 200 ? r.body != null && typeof r.body === 'object' : r.status === 400 || /DID not found/i.test(String(r.body?.message ?? ''));
+        if (answered) return null;
+        throw new Error(`ME ID lookup failed (HTTP ${r.status})`);
+      }
       // The region written into the KYC credential by the official issuer (ID-document country).
+      // A lookup that times out or is answered by something other than the node is an error, not
+      // "no country on record": the answer would be stored under the wrong country for good.
       let region = '';
-      const k = await getJson(`${cfg.identityRest}/metaearth/kyc/KYC?did=${encodeURIComponent(info.did)}`).catch(() => null);
-      if (k?.body?.kyc?.data) region = Buffer.from(k.body.kyc.data, 'base64').toString('utf8');
+      const k = await getJson(`${cfg.identityRest}/metaearth/kyc/KYC?did=${encodeURIComponent(info.did)}`);
+      if (k.body == null || typeof k.body !== 'object') throw new Error(`ME ID country lookup failed (HTTP ${k.status})`);
+      if (k.body.kyc?.data) region = Buffer.from(k.body.kyc.data, 'base64').toString('utf8');
       if (!/^[a-z_]{2,20}$/.test(region)) region = info.regionId || '';
       return { did: String(info.did), kycLevel: info.kycLevel, status: info.status, region };
     },

@@ -46,7 +46,9 @@ export type SummaryInput = {
   /** `sampled` is set when only an even sample of a large group's answers is included. */
   groups: { group: string; n: number; sampled?: number; answers: Record<string, string[]> }[];
 };
-export type Summarizer = (input: SummaryInput) => Promise<Summary>;
+/** `model` is set only when another model than the configured one wrote the summary (API fallback). */
+export type SummaryResult = Summary & { model?: string };
+export type Summarizer = (input: SummaryInput) => Promise<SummaryResult>;
 
 /** At most this many answers per question go to the model for one group, each cut to this length. */
 export const MAX_ANSWERS_PER_GROUP = 150;
@@ -136,6 +138,9 @@ export function claudeSummarizer(model: string, client = new Anthropic()): Summa
     });
     if (res.stop_reason === 'refusal') throw new Error('the model declined to summarise these answers');
     if (res.stop_reason === 'max_tokens' || !res.parsed_output) throw new Error(`no summary (stop_reason ${res.stop_reason})`);
-    return res.parsed_output as Summary;
+    // The API marks a response served by a fallback model with a `fallback_message` entry in
+    // `usage.iterations`; that entry names the model that wrote the reply.
+    const fallback = res.usage?.iterations?.find((it) => it.type === 'fallback_message');
+    return { ...(res.parsed_output as Summary), ...(fallback ? { model: fallback.model } : {}) };
   };
 }

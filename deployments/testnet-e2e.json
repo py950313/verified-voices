@@ -1,13 +1,13 @@
 {
- "when": "2026-11-27T09:05:30.724Z",
+ "when": "2026-11-29T20:04:39.892Z",
  "contract": "me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk",
- "task_id": 6,
- "create_tx": "40C40D00D72BCF66EE3D143F8E43005DCFD302A5A800253B79FF50B0A4A6E96A",
+ "task_id": 7,
+ "create_tx": "71BF616EB8E1543C11141C03F5E89F13F4428A6B883E68159FE7B56498EDE90D",
  "claim_txs": [
-  "D33F60F15CE081392AF5327A7301C38FB6D4B7E9753201A5BAD7C2248E452D97",
-  "F134221D2F5DDC3DD1960DDF9283CC3584B5CBEB2E41CC65E959536F76663A23"
+  "DAD9D42C850043AFBBE5B2EF4F65E2661110F88FA99F7B74ECD612707511C14B",
+  "8B48346F800FC85CCDD53E098AD2AF873C3C9FF31B8524A584D438BC1AAF793E"
  ],
- "close_tx": "492256BA65D54D30B2B629FED876B6C00A3DCD0772DD1FA9E29B54F42A9AC739",
+ "close_tx": "29C7194E59020CFAC0B915F858BCA01A10AFB308ED6442F5CC92670737CFF14D",
  "results": [
   {
    "step": "server key matches the contract verifier key",
@@ -20,18 +20,18 @@
    "step": "agent paid 0.03 MEC into escrow via MCP and got a task",
    "ok": true,
    "detail": {
-    "task_id": 6,
-    "share_url": "http://localhost:8799/#/task/6",
+    "task_id": 7,
+    "share_url": "http://localhost:8799/#/task/7",
     "paid": "0.03 MEC",
-    "tx": "40C40D00D72BCF66EE3D143F8E43005DCFD302A5A800253B79FF50B0A4A6E96A",
-    "budget_remaining": "0.32 MEC",
+    "tx": "71BF616EB8E1543C11141C03F5E89F13F4428A6B883E68159FE7B56498EDE90D",
+    "budget_remaining": "0.29 MEC",
     "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz"
    }
   },
   {
    "step": "agent refuses a task over its budget",
    "ok": true,
-   "detail": "Error: over budget: needs 1 MEC, remaining 0.32 MEC of 0.5 MEC"
+   "detail": "Error: over budget: needs 1 MEC, remaining 0.29 MEC of 0.5 MEC"
   },
   {
    "step": "wallet without ME ID is refused",
@@ -50,7 +50,7 @@
    "step": "Alice claims with ME Pass-style contract execute",
    "ok": true,
    "detail": {
-    "tx": "D33F60F15CE081392AF5327A7301C38FB6D4B7E9753201A5BAD7C2248E452D97"
+    "tx": "DAD9D42C850043AFBBE5B2EF4F65E2661110F88FA99F7B74ECD612707511C14B"
    }
   },
   {
@@ -107,26 +107,26 @@
    "ok": true,
    "detail": {
     "delta": "957422",
-    "tx": "F134221D2F5DDC3DD1960DDF9283CC3584B5CBEB2E41CC65E959536F76663A23"
+    "tx": "8B48346F800FC85CCDD53E098AD2AF873C3C9FF31B8524A584D438BC1AAF793E"
    }
   },
   {
    "step": "status shows 2 of 3 answers",
    "ok": true,
    "detail": {
-    "task_id": 6,
+    "task_id": 7,
     "title": "E2E: ME Pass friction",
     "answers": 2,
     "slots": 3,
     "status": "open",
-    "deadline": "2026-11-28T09:04:52.000Z",
+    "deadline": "2026-11-30T20:04:11.000Z",
     "reward_per_answer": "0.01 MEC"
    }
   },
   {
    "step": "agent results include both countries and wrap free text as untrusted",
    "ok": true,
-   "detail": "{\n  \"title\": \"E2E: ME Pass friction\",\n  \"total_answers\": 2,\n  \"low_quality\": 1,\n  \"low_quality_excluded\": false,\n  \"note\": \"Countries with fewer than 1 answers are merged or only counted (0 suppressed). Country = ID-document country from KYC, not residence.\",\n  \"overall\": {\n    \"group\": \"all\",\n    \""
+   "detail": "{\n  \"title\": \"E2E: ME Pass friction\",\n  \"total_answers\": 2,\n  \"low_quality\": 1,\n  \"low_quality_excluded\": false,\n  \"note\": \"Countries with fewer than 1 answers are merged or only counted (0 suppressed). \\\"overall\\\" covers the answers of the groups shown, not the suppressed ones, so it can be fewer t"
   },
   {
    "step": "excluding low quality drops Bob",
@@ -137,8 +137,8 @@
    "step": "close refunds the unused 0.01 MEC",
    "ok": true,
    "detail": {
-    "task_id": 6,
-    "tx": "492256BA65D54D30B2B629FED876B6C00A3DCD0772DD1FA9E29B54F42A9AC739",
+    "task_id": 7,
+    "tx": "29C7194E59020CFAC0B915F858BCA01A10AFB308ED6442F5CC92670737CFF14D",
     "refunded": "0.01 MEC"
    }
   },
@@ -146,13 +146,13 @@
    "step": "agent net spend = 2 rewards + gas",
    "ok": true,
    "detail": {
-    "spent": "2054090",
+    "spent": "2054158",
     "budget": {
      "agent_address": "me1smcqxnxyrqafpa33ha3vnc3h2d0hczhcq6xcyz",
-     "wallet_balance": "1.78840679 MEC",
+     "wallet_balance": "1.78764752 MEC",
      "budget_cap": "0.5 MEC",
-     "spent": "0.18 MEC",
-     "remaining": "0.32 MEC"
+     "spent": "0.21 MEC",
+     "remaining": "0.29 MEC"
     }
    }
   }

@@ -5,7 +5,7 @@ import { ADDRESS_RE } from './chain.ts';
 import { canonical, proofPayload, randomToken, safeEqual, sha256hex, signLowS, taskToken, type Secrets } from './crypto.ts';
 import type { Store } from './db.ts';
 import { aggregate } from './results.ts';
-import { summaryInput, type Summarizer } from './summary.ts';
+import { summaryInput, type Summarizer, type SummaryResult } from './summary.ts';
 import { InputError, parseTaskDef, publicDef, qualityProblems, validateAnswers } from './task.ts';
 
 // Same ranks as the contract's `kyc_rank` (contract/src/identity.rs).
@@ -37,7 +37,7 @@ export function service(d: Deps) {
     }
     return contractCfg.value;
   }
-  const summaries = new Map<string, Promise<unknown>>();
+  const summaries = new Map<string, Promise<SummaryResult>>();
 
   /** Every task in the contract, oldest first (the query pages by 100). */
   async function allTasks(): Promise<ChainTask[]> {
@@ -121,6 +121,8 @@ export function service(d: Deps) {
     // respondent would answer and then fail to claim. So its minimum level applies here too, and a
     // development identity (which does not exist on chain) cannot answer.
     const c = await contractConfig();
+    // A paused contract refuses every claim, so no answers are taken (and no proofs signed) meanwhile.
+    if (c?.paused === true) return deny('contract_paused');
     const onChain = c?.chain_identity === true;
     if (onChain && id.dev) return deny('dev_identity_not_on_chain');
     const need = Math.max(KYC_RANK[cfg.requiredKycLevel] ?? 2, onChain ? c?.min_kyc_level ?? 0 : 0);
@@ -163,8 +165,11 @@ export function service(d: Deps) {
       const def = parseTaskDef(body.task);
       const slots = Number(body.slots);
       if (!Number.isInteger(slots) || slots < 1 || slots > 10000) throw new InputError('slots must be 1..10000');
-      const reward = String(body.reward_per_slot_umec ?? '');
-      if (!/^\d{1,20}$/.test(reward)) throw new InputError('reward_per_slot_umec must be an integer string in umec');
+      const rawReward = String(body.reward_per_slot_umec ?? '');
+      if (!/^\d{1,20}$/.test(rawReward)) throw new InputError('reward_per_slot_umec must be an integer string in umec');
+      // Canonical form, as the contract stores it: "0100" is kept on chain as "100", and confirmOrder
+      // compares the two as strings.
+      const reward = BigInt(rawReward).toString();
       const deadline = Number(body.deadline);
       if (!Number.isInteger(deadline) || deadline < now() + 600 || deadline > now() + 90 * 86400) {
         throw new InputError('deadline must be a unix time between 10 minutes and 90 days from now');
@@ -198,7 +203,8 @@ export function service(d: Deps) {
       if (!ct) throw new HttpError(402, { error: 'payment not found on chain yet', retry_after_seconds: 6 });
       const mismatch = ct.slots !== o.slots || ct.reward_per_slot !== o.reward || ct.deadline !== o.deadline || ct.meta_hash !== o.meta_hash;
       if (mismatch) throw new HttpError(409, { error: 'on-chain task does not match the order' });
-      if (o.task_id == null) store.activateTask(o, ct.id, now());
+      // Read again: another confirm of this order may have activated it while the chain was queried.
+      if (store.getOrder(orderId)?.task_id == null) store.activateTask(o, ct.id, now());
       const token = taskToken(secrets.tokenKey, o.order_id);
       return {
         task_id: ct.id,
@@ -277,7 +283,7 @@ export function service(d: Deps) {
         title: t.def.title,
         questions: publicDef(t.def).questions,
         chain: { status: ct.status, slots: ct.slots, claimed: ct.claimed, escrow: ct.escrow, refunded: ct.refunded, deadline: ct.deadline },
-        ...aggregate(t.def, store.claimedSubmissions(taskId), cfg.minGroup, excludeLow),
+        ...aggregate(t.def, store.claimedSubmissions(taskId), cfg.minGroup, excludeLow, secrets.salt),
       };
     },
 
@@ -293,7 +299,7 @@ export function service(d: Deps) {
       const claimed = store.claimedSubmissions(taskId);
       const agreed = claimed.filter((s) => s.ai_notice === 1);
       const withoutNotice = claimed.length - agreed.length;
-      const agg = aggregate(t.def, agreed, cfg.minGroup, excludeLow);
+      const agg = aggregate(t.def, agreed, cfg.minGroup, excludeLow, secrets.salt);
       const groups = [agg.overall, ...agg.groups].filter((g) => g != null);
       const input = summaryInput(t.def, groups, language);
       if (!input) {
@@ -302,9 +308,14 @@ export function service(d: Deps) {
           answers_without_ai_notice: withoutNotice,
         });
       }
-      const key = `${agg.total}|${excludeLow ? 1 : 0}|${language}|${cfg.aiSummary.model}`;
+      const configured = cfg.aiSummary.model;
+      const key = `${agg.total}|${excludeLow ? 1 : 0}|${language}|${configured}`;
+      // `answers` is what the summary was made from: the shown groups, without suppressed answers.
+      // `model` is the model that wrote it, which is not the configured one after an API fallback.
+      const reply = (cached: boolean, { model, ...summary }: SummaryResult) =>
+        ({ cached, answers: agg.overall?.n ?? agg.total, answers_without_ai_notice: withoutNotice, model: model ?? configured, summary });
       const cached = store.getSummary(taskId, key);
-      if (cached) return { cached: true, answers: agg.total, answers_without_ai_notice: withoutNotice, model: cfg.aiSummary.model, summary: JSON.parse(cached) };
+      if (cached) return reply(true, JSON.parse(cached));
       // Concurrent requests for the same summary share one model call.
       const mk = `${taskId}|${key}`;
       if (!summaries.has(mk)) {
@@ -314,8 +325,7 @@ export function service(d: Deps) {
         );
         summaries.set(mk, job.finally(() => summaries.delete(mk)));
       }
-      const summary = await summaries.get(mk)!;
-      return { cached: false, answers: agg.total, answers_without_ai_notice: withoutNotice, model: cfg.aiSummary.model, summary };
+      return reply(false, await summaries.get(mk)!);
     },
 
     /** Public, on-chain evidence of real use: contract settings, tasks and recent transactions. */

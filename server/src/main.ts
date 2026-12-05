@@ -58,3 +58,14 @@ createServer(svc, cfg.webDir, { rateLimit: cfg.rateLimit, trustProxy: cfg.trustP
   if (cfg.aiSummary) console.log(`AI summaries on (${cfg.aiSummary.model}); answers are de-identified before they are sent`);
   if (purged) console.log(`retention: deleted ${purged} answers older than ${cfg.retentionDays} days after deadline`);
 });
+
+// The retention period runs from each task's deadline, so it is also applied while the server stays
+// up, not only at the next restart.
+setInterval(() => {
+  try {
+    const n = store.purge(now(), cfg.retentionDays);
+    if (n) console.log(`retention: deleted ${n} answers older than ${cfg.retentionDays} days after deadline`);
+  } catch (e) {
+    console.error('retention purge failed', e);
+  }
+}, 6 * 3600 * 1000).unref();

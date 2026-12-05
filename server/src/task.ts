@@ -51,7 +51,10 @@ export function parseTaskDef(raw: unknown): TaskDef {
     ids.add(id);
     const text = str(o.text, 500, `question ${id} text`);
     if (o.type === 'text') {
-      const maxLength = Math.min(Number(o.maxLength) || MAX_TEXT, MAX_TEXT);
+      // Anything but a positive whole number means the default: -1 or 0.5 used as a limit would cut
+      // the end off every answer (or all of it) when it is stored.
+      const wanted = Number(o.maxLength);
+      const maxLength = Number.isInteger(wanted) && wanted >= 1 ? Math.min(wanted, MAX_TEXT) : MAX_TEXT;
       return { id, type: 'text', text, maxLength };
     }
     if (o.type !== 'choice') throw new InputError(`question ${id} type must be choice or text`);
@@ -79,10 +82,20 @@ export function parseTaskDef(raw: unknown): TaskDef {
     return cq;
   });
   for (const [g, n] of groups) if (n < 2) throw new InputError(`consistency group ${g} needs at least two questions`);
+  // A condition that cannot be read is refused. Dropping it would open the task to everyone, and the
+  // creator would pay for answers they asked to exclude.
+  if (r.conditions != null && (typeof r.conditions !== 'object' || Array.isArray(r.conditions))) throw new InputError('conditions must be an object');
   const c = (r.conditions ?? {}) as Record<string, unknown>;
+  const unknown = Object.keys(c).find((k) => k !== 'regions' && k !== 'minCredit');
+  if (unknown !== undefined) throw new InputError(`unknown condition "${unknown.slice(0, 40)}" (known: regions, minCredit)`);
   const conditions: TaskDef['conditions'] = {};
+  if (c.regions != null && !Array.isArray(c.regions)) throw new InputError('conditions.regions must be a list of region codes, e.g. ["twn","phl"]');
   if (Array.isArray(c.regions) && c.regions.length) {
-    conditions.regions = c.regions.map((x) => String(x).toLowerCase()).filter((x) => /^[a-z_]{2,20}$/.test(x));
+    conditions.regions = c.regions.map((x) => {
+      const code = typeof x === 'string' ? x.trim().toLowerCase() : '';
+      if (!/^[a-z_]{2,20}$/.test(code)) throw new InputError(`conditions.regions: "${String(x).slice(0, 40)}" is not a region code (letters only, e.g. twn)`);
+      return code;
+    });
   }
   if (c.minCredit != null) conditions.minCredit = Math.max(0, Math.min(100, Number(c.minCredit) || 0));
   return { title, description, questions, conditions };

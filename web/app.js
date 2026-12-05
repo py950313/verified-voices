@@ -39,7 +39,7 @@ const T = {
     'create.total': 'Total to escrow', 'create.waiting': 'Waiting for the transaction to be confirmed…',
     'create.done': 'Task created. Keep the private results link: it is the only way to see the results.',
     'results.title': 'Results', 'results.exclude': 'Exclude low-quality answers', 'results.exclude_refused': 'Not applied: so few low-quality answers that comparing the two views would reveal what those people answered. It works once there are none or at least {n} in each country.', 'results.byCountry': 'By ID-document country',
-    'results.suppressed': 'answers from countries with fewer than {n} answers are counted in the total only.', 'results.close': 'Close and refund unused reward',
+    'results.suppressed': 'answers from countries with fewer than {n} answers are counted in the total only.', 'results.close': 'Close and refund unused reward', 'results.closed_refund': 'Task closed; {amount} returned to your wallet.',
     'results.all': 'All answers', 'results.none': 'Not enough answers yet to show a breakdown without identifying anyone (minimum {n}).',
     'results.other': 'Other countries', 'results.unlabelled': 'No country on record', 'results.low': 'low quality',
     'agents.title': 'For AI agents',
@@ -127,7 +127,7 @@ const T = {
     'create.total': '要存入的總額', 'create.waiting': '等待交易確認…',
     'create.done': '任務已建立。請保存私密結果連結，這是看結果的唯一方式。',
     'results.title': '結果', 'results.exclude': '排除低品質答案', 'results.exclude_refused': '未套用：低品質答案太少，兩種檢視一比對就會看出那幾個人的答案。每個國家都沒有或至少 {n} 筆時才能排除。', 'results.byCountry': '依證件國別',
-    'results.suppressed': '份答案來自少於 {n} 份的國家，只計入總數。', 'results.close': '關閉任務並退回未用完的報酬',
+    'results.suppressed': '份答案來自少於 {n} 份的國家，只計入總數。', 'results.close': '關閉任務並退回未用完的報酬', 'results.closed_refund': '任務已關閉，{amount} 已退回你的錢包。',
     'results.all': '全部答案', 'results.none': '答案還不夠多，無法在不暴露個人的情況下顯示分組（至少 {n} 份）。',
     'results.other': '其他國家', 'results.unlabelled': '未標示國家', 'results.low': '低品質',
     'agents.title': '給 AI agent',
@@ -399,6 +399,7 @@ async function taskPage(id) {
   // and full come from the chain; the deadline is compared with this device's clock, which may be
   // wrong, so that case only adds a notice and the backend still decides after connecting.
   const over = task.status !== 'open' ? 'task_closed' : task.claimed >= task.slots ? 'task_full' : null;
+  const slotsEl = h('strong', { id: 'slots-count' }, `${task.claimed} / ${task.slots}`);
   const check = async (address) => {
     area.replaceChildren(msg('', t('checking')));
     const e = await api(`/api/tasks/${id}/eligibility`, { method: 'POST', body: JSON.stringify({ address }) });
@@ -411,7 +412,7 @@ async function taskPage(id) {
     task.description ? h('p', {}, task.description) : null,
     h('div', { class: 'grid' },
       h('div', { class: 'card' }, h('div', { class: 'muted' }, t('reward')), h('strong', {}, fmtMec(task.reward_per_slot_umec)), ' ', t('per_answer')),
-      h('div', { class: 'card' }, h('div', { class: 'muted' }, t('slots')), h('strong', {}, `${task.claimed} / ${task.slots}`)),
+      h('div', { class: 'card' }, h('div', { class: 'muted' }, t('slots')), slotsEl),
       h('div', { class: 'card' }, h('div', { class: 'muted' }, t('deadline')), h('strong', {}, fmtTime(task.deadline)))),
     over ? msg('warn', t(`deny.${over}`)) : [Date.now() / 1000 >= task.deadline ? msg('warn', t('deny.task_expired')) : null, connectBlock(check)],
     area,
@@ -510,6 +511,8 @@ function answerForm(task, address) {
         confirmed = e.status === 200 && e.body.reason === 'already_claimed';
       }
       api(`/api/tasks/${task.task_id}/claimed`, { method: 'POST', body: '{}' });
+      const slotsEl = document.getElementById('slots-count');
+      if (confirmed && slotsEl) slotsEl.textContent = `${task.claimed + 1} / ${task.slots}`;
       form.replaceWith(h('div', { class: 'card' }, confirmed ? msg('ok', t('claimed')) : msg('warn', t('claim.unconfirmed')), h('div', { class: 'mono' }, `tx ${tx}`)));
     } }, t('sign_claim'));
     btn.hidden = true;
@@ -668,7 +671,10 @@ async function resultsPage(id, token, excludeLow = false) {
       const c = await api(`/api/tasks/${id}/close-msg`, { headers: { 'x-task-token': token } });
       if (c.status !== 200) throw new Error(errText(c));
       const tx = await execContract(c.body.contract, c.body.msg);
-      closeBtn.replaceWith(msg('ok', `tx ${tx}`));
+      // The unused escrow is what the contract refunds; the page is reloaded so the status line shows it.
+      closeBtn.replaceWith(msg('ok', `${t('results.closed_refund', { amount: fmtMec(d.chain.escrow) })} tx ${tx}`));
+      const seq = ++routeSeq;
+      setTimeout(() => { if (seq === routeSeq) resultsPage(id, token, excludeLow); }, 8000);
     } catch (e) { closeFailed.replaceChildren(msg('bad', String(e.message || e))); closeBtn.disabled = false; }
   } }, t('results.close'));
   mount(

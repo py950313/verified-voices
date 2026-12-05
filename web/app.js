@@ -84,6 +84,26 @@ const T = {
     'create.discard_confirm': 'Forget this order? If its payment went through, the results link can no longer be retrieved here.',
     'create.bad_slots': 'Answers wanted must be a whole number from 1 to 10000.',
     'create.bad_days': 'Days open must be a whole number from 1 to 90.',
+    'b.title': 'Task title', 'b.desc': 'Short description (optional)', 'b.q': 'Question {n}',
+    'b.type.choice': 'Multiple choice', 'b.type.text': 'Free text', 'b.text': 'Question text',
+    'b.options': 'Options, one per line', 'b.attention': 'Attention check', 'b.attention.none': 'No: an ordinary question',
+    'b.attention.is': 'Yes: the right answer is "{o}"', 'b.consistency': 'Consistency check, group "{g}"',
+    'b.add.choice': 'Multiple choice', 'b.add.text': 'Free text', 'b.add.attention': 'Attention check',
+    'b.add': 'Add a question', 'b.attention.text': 'To show you are reading, choose "{o}".', 'b.attention.opts': 'Red|Blue|Green',
+    'b.up': 'Move up', 'b.down': 'Move down', 'b.remove': 'Remove',
+    'b.json': 'Edit as JSON (advanced)', 'b.form': 'Back to the form',
+    'b.json.unsupported': 'This JSON uses settings the form cannot show, so it stays in JSON.',
+    'b.need.title': 'Give the task a title.', 'b.need.questions': 'Add at least one question.',
+    'b.need.text': 'Question {n} has no text.', 'b.need.options': 'Question {n} needs at least two options.',
+    'b.tip': 'Add one attention check: a respondent who fails the checks twice is marked low quality and loses credit.',
+    'b.section.q': 'Questions', 'b.section.pay': 'Reward and audience',
+    'step.label': 'Progress', 'step.order': 'Prepare the order', 'step.sign': 'Confirm in ME Pass', 'step.chain': 'Recorded on chain', 'step.done': 'Done',
+    'wallet.connect': 'Connect ME Pass', 'wallet.short': 'ME Pass',
+    'f1.t': 'One ME ID, one answer', 'f1.d': 'Each respondent has passed ME ID KYC, and the contract pays one answer per ID and per address.',
+    'f2.t': 'Country from the ID document', 'f2.d': 'Results are grouped by the country the KYC issuer wrote on chain, which nobody can fake.',
+    'f3.t': 'Paid by the contract', 'f3.d': 'Rewards sit in escrow on ME Hub and are paid when a respondent claims; what is left goes back to you.',
+    'how.title': 'How it works', 'how.1': 'Write the questions and set a reward per answer.', 'how.2': 'Pay with ME Pass; the contract holds the reward.',
+    'how.3': 'Share the link. Verified people answer and claim their reward.', 'how.4': 'Read the results by country, with small groups hidden.',
     'answer.empty': 'Please write an answer (spaces alone do not count).',
     'claim.confirming': 'Transaction sent. Waiting for ME Hub to confirm it…',
     'claim.unconfirmed': 'The transaction was sent but is not confirmed on chain yet. Check it in ME Pass; if it failed, open this task again.',
@@ -172,6 +192,26 @@ const T = {
     'create.discard_confirm': '要忘掉這筆訂單嗎？如果付款其實成功了，這裡就無法再取得結果連結。',
     'create.bad_slots': '名額必須是 1 到 10000 的整數。',
     'create.bad_days': '開放天數必須是 1 到 90 的整數。',
+    'b.title': '任務標題', 'b.desc': '簡短說明（選填）', 'b.q': '第 {n} 題',
+    'b.type.choice': '單選題', 'b.type.text': '開放式回答', 'b.text': '題目',
+    'b.options': '選項，一行一個', 'b.attention': '注意力題', 'b.attention.none': '否：一般題目',
+    'b.attention.is': '是：正確答案為「{o}」', 'b.consistency': '一致性檢查，群組「{g}」',
+    'b.add.choice': '單選題', 'b.add.text': '開放式回答', 'b.add.attention': '注意力題',
+    'b.add': '新增題目', 'b.attention.text': '為了確認你有在看題目，請選「{o}」。', 'b.attention.opts': '紅色|藍色|綠色',
+    'b.up': '上移', 'b.down': '下移', 'b.remove': '刪除',
+    'b.json': '用 JSON 編輯（進階）', 'b.form': '回到表單',
+    'b.json.unsupported': '這段 JSON 有表單無法顯示的設定，所以維持 JSON 編輯。',
+    'b.need.title': '請填任務標題。', 'b.need.questions': '至少要有一題。',
+    'b.need.text': '第 {n} 題沒有題目文字。', 'b.need.options': '第 {n} 題至少要有兩個選項。',
+    'b.tip': '建議加一題注意力題：檢查連續失敗兩次的作答會標成低品質，並扣信用分數。',
+    'b.section.q': '題目', 'b.section.pay': '報酬與對象',
+    'step.label': '進度', 'step.order': '建立訂單', 'step.sign': '在 ME Pass 確認', 'step.chain': '寫入鏈上', 'step.done': '完成',
+    'wallet.connect': '連接 ME Pass', 'wallet.short': 'ME Pass',
+    'f1.t': '一個 ME ID 只答一次', 'f1.d': '每位作答者都通過 ME ID 的 KYC，合約對同一個 ID、同一個地址只付一次報酬。',
+    'f2.t': '國別來自證件', 'f2.d': '結果依 KYC 機構寫上鏈的證件國別分組，作答者無法謊報。',
+    'f3.t': '報酬由合約發放', 'f3.d': '報酬存在 ME Hub 的合約裡，作答者領取時由合約付款；沒用完的退回給你。',
+    'how.title': '怎麼運作', 'how.1': '寫好題目，設定每份答案的報酬。', 'how.2': '用 ME Pass 付款，報酬由合約保管。',
+    'how.3': '分享連結，通過驗證的真人作答並領取報酬。', 'how.4': '依國別看結果，人數太少的分組會自動隱藏。',
     'answer.empty': '請填寫答案（只有空白不算）。',
     'claim.confirming': '交易已送出，等待 ME Hub 確認…',
     'claim.unconfirmed': '交易已送出，但鏈上還沒確認。請在 ME Pass 查看；如果失敗了，請重新打開這個任務。',
@@ -210,6 +250,20 @@ const msg = (kind, text) => {
   if (kind === 'bad') requestAnimationFrame(() => el.isConnected && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   return el;
 };
+// Progress of a payment or claim: the wallet step can take a while (ME Pass may ask for the
+// password), and the chain step 5 to 20 seconds, so each is shown as it happens.
+function stepper(keys) {
+  const items = keys.map((k) => h('li', { class: 'step' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', {}, t(`step.${k}`))));
+  const el = h('ol', { class: 'steps', 'aria-label': t('step.label') }, items);
+  return {
+    el,
+    set(i, state) {
+      items[i].className = `step ${state}`;
+      if (state === 'active') items[i].setAttribute('aria-current', 'step'); else items[i].removeAttribute('aria-current');
+    },
+    reset() { items.forEach((_, i) => this.set(i, '')); },
+  };
+}
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // Never rejects: a request that did not reach the server comes back as status 0, so every caller
@@ -259,6 +313,17 @@ async function walletCall(fn) {
   document.body.append(note);
   try { return await fn(); } finally { note.remove(); }
 }
+// The header button and the connect blocks on pages share one connection: whichever connects
+// tells the others through this event.
+function walletChanged() {
+  const b = document.getElementById('wallet');
+  if (b) {
+    b.textContent = wallet.address ? `${wallet.address.slice(0, 7)}…${wallet.address.slice(-4)}` : t('wallet.connect');
+    b.classList.toggle('on', !!wallet.address);
+    b.title = wallet.address || '';
+  }
+  window.dispatchEvent(new CustomEvent('walletchange', { detail: wallet.address }));
+}
 async function connectWallet() {
   if (!window.meWallet) throw new Error(t('no_wallet'));
   let r;
@@ -266,6 +331,7 @@ async function connectWallet() {
   const a = r?.addressList?.[0];
   wallet.address = typeof a === 'string' ? a : a?.address;
   if (!wallet.address) throw new Error(r?.code ? walletError(r) : t('wallet.no_address'));
+  walletChanged();
   return wallet.address;
 }
 async function execContract(contract, msgObj, funds = []) {
@@ -287,11 +353,18 @@ function connectBlock(onConnected) {
     failed.replaceChildren();
     let a;
     try { a = await connectWallet(); } catch (e) { failed.replaceChildren(msg('bad', String(e.message || e))); btn.disabled = false; return; }
+    if (btn.hidden) return; // already handled through the walletchange event
     done(a);
     await onConnected(a);
   } }, t('connect'));
   if (wallet.address) { done(wallet.address); queueMicrotask(() => onConnected(wallet.address)); }
-  return h('div', {}, h('div', { class: 'row' }, btn, status), failed);
+  // Connected from the header while this page is open.
+  const onChange = (ev) => {
+    if (!btn.isConnected) return window.removeEventListener('walletchange', onChange);
+    if (ev.detail && btn.hidden === false && !btn.disabled) { done(ev.detail); onConnected(ev.detail); }
+  };
+  window.addEventListener('walletchange', onChange);
+  return h('div', { class: 'connect' }, h('div', { class: 'row' }, btn, status), failed);
 }
 
 let info = null;
@@ -310,19 +383,38 @@ async function home() {
   const s = r.body;
   // Testnet answers may come from labelled development identities, so they are not called verified.
   const real = s.network === 'mainnet';
+  const feature = (icon, k) => h('div', { class: 'feature' }, svgIcon(icon), h('h3', {}, t(`${k}.t`)), h('p', {}, t(`${k}.d`)));
   mount(
-    h('h1', {}, t('home.title')),
-    h('p', {}, t('home.lead')),
-    h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/create' }, t('nav.create')), h('a', { href: '#/agents' }, t('nav.agents'))),
+    h('section', { class: 'hero' },
+      h('h1', {}, t('home.title')),
+      h('p', { class: 'lead' }, t('home.lead')),
+      h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/create' }, t('nav.create')), h('a', { class: 'btn ghost', href: '#/agents' }, t('nav.agents')))),
+    h('div', { class: 'features' }, feature('id', 'f1'), feature('globe', 'f2'), feature('coins', 'f3')),
     h('h2', {}, t(real ? 'home.stats' : 'home.stats.test')),
-    h('div', { class: 'grid' },
-      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.tasks ?? 0), t('stat.tasks')),
-      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.verified_answers ?? 0), t(real ? 'stat.answers' : 'stat.answers.test')),
-      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.countries ?? 0), t('stat.countries'))),
-    h('p', { class: 'muted' }, `${t('ev.contract')}: `, explorerLink(info?.explorer, 'accountDetails', s.contract || '-'), ` (${s.network})`),
-    msg(info?.chainIdentity ? 'ok' : '', t(info?.chainIdentity ? 'chainid.on' : 'chainid.off')),
-    h('p', {}, h('a', { href: '#/evidence' }, t('home.evidence'))),
+    h('div', { class: 'stats' },
+      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.tasks ?? 0), h('div', { class: 'muted' }, t('stat.tasks'))),
+      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.verified_answers ?? 0), h('div', { class: 'muted' }, t(real ? 'stat.answers' : 'stat.answers.test'))),
+      h('div', { class: 'card' }, h('div', { class: 'stat' }, s.countries ?? 0), h('div', { class: 'muted' }, t('stat.countries')))),
+    h('h2', {}, t('how.title')),
+    h('ol', { class: 'how' }, [1, 2, 3, 4].map((n) => h('li', {}, t(`how.${n}`)))),
+    h('div', { class: 'card chain' },
+      h('p', {}, `${t('ev.contract')}: `, explorerLink(info?.explorer, 'accountDetails', s.contract || '-'), ` (${s.network})`),
+      h('p', { class: 'muted' }, t(info?.chainIdentity ? 'chainid.on' : 'chainid.off')),
+      h('a', { href: '#/evidence' }, t('home.evidence'))),
   );
+}
+
+// Outline icons (Lucide shapes), decorative: the heading next to each says the same thing.
+const ICONS = {
+  id: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 8h2M15 12h2M7 16h10"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/>',
+};
+function svgIcon(name) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon' })) el.setAttribute(k, v);
+  el.innerHTML = ICONS[name];
+  return el;
 }
 
 const explorerLink = (base, kind, value, label = value) =>
@@ -497,13 +589,18 @@ function answerForm(task, address) {
         return;
       }
       claimBtn.disabled = true;
+      const steps = stepper(['sign', 'chain', 'done']);
+      failed.replaceChildren(steps.el);
+      steps.set(0, 'active');
       let tx;
-      try { tx = await execContract(r.body.contract, r.body.msg); } catch (e) { failed.replaceChildren(msg('bad', String(e.message || e))); claimBtn.disabled = false; return; }
+      try { tx = await execContract(r.body.contract, r.body.msg); } catch (e) { steps.set(0, 'error'); failed.append(msg('bad', String(e.message || e))); claimBtn.disabled = false; return; }
+      steps.set(0, 'done');
+      steps.set(1, 'active');
       // The transaction is out. Telling the backend is only a nudge (it reads the claims from the
       // chain whenever results are opened), so a failure here must not look like a failed claim.
       // A transaction can be accepted by the wallet and still fail in the block (proof expired, task
       // full or paused meanwhile), so "done" is only shown once the chain has the claim.
-      failed.replaceChildren(msg('', t('claim.confirming')));
+      failed.append(msg('', t('claim.confirming')));
       let confirmed = false;
       for (let i = 0; i < 6 && !confirmed; i++) {
         await sleep(i ? 5000 : 6000);
@@ -513,7 +610,9 @@ function answerForm(task, address) {
       api(`/api/tasks/${task.task_id}/claimed`, { method: 'POST', body: '{}' });
       const slotsEl = document.getElementById('slots-count');
       if (confirmed && slotsEl) slotsEl.textContent = `${task.claimed + 1} / ${task.slots}`;
-      form.replaceWith(h('div', { class: 'card' }, confirmed ? msg('ok', t('claimed')) : msg('warn', t('claim.unconfirmed')), h('div', { class: 'mono' }, `tx ${tx}`)));
+      steps.set(1, confirmed ? 'done' : 'warn');
+      if (confirmed) steps.set(2, 'done');
+      form.replaceWith(h('div', { class: 'card' }, steps.el, confirmed ? msg('ok', t('claimed')) : msg('warn', t('claim.unconfirmed')), h('div', { class: 'mono' }, `tx ${tx}`)));
     } }, t('sign_claim'));
     btn.hidden = true;
     status.replaceChildren(...[r.body.low_quality ? msg('warn', t('low_quality')) : null, msg('ok', t('claim_ready')), claimBtn, failed].filter(Boolean));
@@ -533,6 +632,132 @@ const TEMPLATE = {
   ],
 };
 
+// Form editor for the task definition. Settings the form has no field for (consistency groups,
+// maxLength, conditions) are kept as they are and written back, so a template loses nothing; JSON
+// that the form cannot represent stays in the JSON editor.
+function questionBuilder(initial) {
+  const fromDef = (def) => {
+    if (!def || typeof def !== 'object' || typeof def.title !== 'string' || !Array.isArray(def.questions)) return null;
+    const { title, description, questions, ...rest } = def;
+    const qs = [];
+    for (const q of questions) {
+      if (!q || typeof q !== 'object' || !['choice', 'text'].includes(q.type) || typeof q.text !== 'string') return null;
+      const { id, type, text, options, attention, ...extra } = q;
+      if (type === 'choice' && !(Array.isArray(options) && options.every((o) => typeof o === 'string'))) return null;
+      if (attention != null && !(type === 'choice' && Number.isInteger(attention.expected))) return null;
+      qs.push({ id: typeof id === 'string' ? id : '', type, text, options: type === 'choice' ? [...options] : ['', ''], expected: attention ? attention.expected : null, extra });
+    }
+    return { title, description: typeof description === 'string' ? description : '', rest, qs };
+  };
+  let st = fromDef(initial);
+  const toDef = () => {
+    const used = new Set(st.qs.map((q) => q.id).filter(Boolean));
+    let k = 1;
+    const fresh = () => { while (used.has(`q${k}`)) k++; used.add(`q${k}`); return `q${k}`; };
+    st.qs.forEach((q) => { if (!q.id) q.id = fresh(); });
+    return {
+      title: st.title.trim(),
+      ...(st.description.trim() ? { description: st.description.trim() } : {}),
+      ...st.rest,
+      questions: st.qs.map((q) => ({
+        id: q.id, type: q.type, text: q.text.trim(),
+        ...(q.type === 'choice' ? { options: q.options.map((o) => o.trim()).filter(Boolean) } : {}),
+        ...(q.type === 'choice' && q.expected != null ? { attention: { expected: q.expected } } : {}),
+        ...(q.type === 'choice' ? q.extra : Object.fromEntries(Object.entries(q.extra).filter(([key]) => key !== 'consistency'))),
+      })),
+    };
+  };
+  const root = h('div', { class: 'builder' });
+  const json = h('textarea', { class: 'code', id: 'c-def', spellcheck: 'false', 'aria-label': t('create.questions') });
+  const note = h('div');
+  let mode = st ? 'form' : 'json';
+  if (!st) json.value = JSON.stringify(initial, null, 2);
+
+  const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
+  const render = () => {
+    if (mode === 'json') {
+      root.replaceChildren(json, note, h('button', { type: 'button', class: 'link', onclick: () => {
+        let def;
+        try { def = JSON.parse(json.value); } catch (e) { return note.replaceChildren(msg('bad', `${t('create.bad_json')}: ${e.message}`)); }
+        const next = fromDef(def);
+        if (!next) return note.replaceChildren(msg('warn', t('b.json.unsupported')));
+        st = next; mode = 'form'; note.replaceChildren(); render();
+      } }, t('b.form')));
+      return;
+    }
+    const title = h('input', { value: st.title, maxlength: '200', oninput: (e) => (st.title = e.target.value) });
+    const desc = h('input', { value: st.description, maxlength: '1000', oninput: (e) => (st.description = e.target.value) });
+    const cards = st.qs.map((q, i) => {
+      const attention = h('select', { onchange: (e) => (q.expected = e.target.value === '' ? null : Number(e.target.value)) });
+      const fillAttention = () => {
+        attention.replaceChildren(h('option', { value: '' }, t('b.attention.none')),
+          ...q.options.map((o, j) => (o.trim() ? h('option', { value: String(j), selected: q.expected === j }, t('b.attention.is', { o: o.trim() })) : null)).filter(Boolean));
+        if (q.expected != null && !q.options[q.expected]?.trim()) q.expected = null;
+      };
+      fillAttention();
+      const move = (d) => { const j = i + d; [st.qs[i], st.qs[j]] = [st.qs[j], st.qs[i]]; render(); };
+      return h('div', { class: 'qcard' },
+        h('div', { class: 'qhead' },
+          h('strong', {}, t('b.q', { n: i + 1 })),
+          h('select', { 'aria-label': t('b.q', { n: i + 1 }), onchange: (e) => { q.type = e.target.value; render(); } },
+            h('option', { value: 'choice', selected: q.type === 'choice' }, t('b.type.choice')),
+            h('option', { value: 'text', selected: q.type === 'text' }, t('b.type.text'))),
+          h('span', { class: 'qtools' },
+            h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('b.up'), title: t('b.up'), disabled: i === 0, onclick: () => move(-1) }, '↑'),
+            h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('b.down'), title: t('b.down'), disabled: i === st.qs.length - 1, onclick: () => move(1) }, '↓'),
+            h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('b.remove'), title: t('b.remove'), onclick: () => { st.qs.splice(i, 1); render(); } }, '×'))),
+        field(t('b.text'), h('input', { value: q.text, maxlength: '500', oninput: (e) => (q.text = e.target.value) })),
+        q.type === 'choice' ? [
+          field(t('b.options'), h('textarea', { rows: String(Math.max(3, q.options.length)), oninput: (e) => { q.options = e.target.value.split('\n'); fillAttention(); } }, q.options.join('\n'))),
+          field(t('b.attention'), attention),
+          q.extra.consistency ? h('p', { class: 'muted small' }, t('b.consistency', { g: q.extra.consistency.group })) : null,
+        ] : null,
+      );
+    });
+    const opts = t('b.attention.opts').split('|');
+    const add = (kind) => {
+      if (kind === 'attention') st.qs.push({ id: '', type: 'choice', text: t('b.attention.text', { o: opts[1] }), options: [...opts], expected: 1, extra: {} });
+      else st.qs.push({ id: '', type: kind, text: '', options: kind === 'choice' ? ['', ''] : ['', ''], expected: null, extra: {} });
+      render();
+      [...root.querySelectorAll('.qcard')].pop()?.querySelector('input')?.focus();
+    };
+    root.replaceChildren(...[
+      field(t('b.title'), title), field(t('b.desc'), desc),
+      ...cards,
+      h('div', { class: 'add-row' }, h('span', { class: 'muted' }, t('b.add')),
+        h('button', { type: 'button', class: 'secondary', onclick: () => add('choice') }, `+ ${t('b.add.choice')}`),
+        h('button', { type: 'button', class: 'secondary', onclick: () => add('text') }, `+ ${t('b.add.text')}`),
+        h('button', { type: 'button', class: 'secondary', onclick: () => add('attention') }, `+ ${t('b.add.attention')}`)),
+      st.qs.some((q) => q.expected != null) ? null : h('p', { class: 'muted small' }, t('b.tip')),
+      h('button', { type: 'button', class: 'link', onclick: () => { json.value = JSON.stringify(toDef(), null, 2); mode = 'json'; render(); } }, t('b.json')),
+    ].flat(Infinity).filter((x) => x != null && x !== false));
+  };
+  render();
+  return {
+    el: root,
+    // The task as the backend expects it, or an error the creator can act on.
+    def() {
+      if (mode === 'json') {
+        try { return JSON.parse(json.value); } catch (e) { throw new Error(`${t('create.bad_json')}: ${e.message}`); }
+      }
+      if (!st.title.trim()) throw new Error(t('b.need.title'));
+      if (!st.qs.length) throw new Error(t('b.need.questions'));
+      st.qs.forEach((q, i) => {
+        if (!q.text.trim()) throw new Error(t('b.need.text', { n: i + 1 }));
+        if (q.type === 'choice' && q.options.filter((o) => o.trim()).length < 2) throw new Error(t('b.need.options', { n: i + 1 }));
+      });
+      // Blank option lines are dropped, so an attention answer index is counted among the kept ones.
+      st.qs.forEach((q) => {
+        if (q.type !== 'choice') return;
+        const keep = q.options.map((o, j) => (o.trim() ? j : -1)).filter((j) => j >= 0);
+        if (q.expected != null) q.expected = keep.indexOf(q.expected) >= 0 ? keep.indexOf(q.expected) : null;
+        q.options = q.options.filter((o) => o.trim());
+      });
+      return toDef();
+    },
+  };
+}
+
 // A sent payment whose task is not confirmed yet: { path, secret, tx, at }. The secret is the only
 // way to turn the payment into a results link, so it is kept in this browser until the backend
 // has confirmed the task; a reload, a click on another page or a slow node must not lose it.
@@ -545,7 +770,9 @@ const pendingOrder = {
 let created = null;
 
 function createPage() {
-  const q = h('textarea', { class: 'code', id: 'c-def', spellcheck: 'false' }, JSON.stringify(TEMPLATE, null, 2));
+  const builder = questionBuilder(TEMPLATE);
+  const steps = stepper(['order', 'sign', 'chain', 'done']);
+  steps.el.hidden = true;
   const slots = h('input', { id: 'c-slots', type: 'number', min: '1', max: '10000', value: '20' });
   const reward = h('input', { id: 'c-reward', inputmode: 'decimal', value: '0.01' });
   const days = h('input', { id: 'c-days', type: 'number', min: '1', max: '90', value: '7' });
@@ -574,6 +801,8 @@ function createPage() {
   const watch = async (order) => {
     watching = true;
     ready();
+    steps.el.hidden = false;
+    steps.set(0, 'done'); steps.set(1, 'done'); steps.set(2, 'active'); steps.set(3, '');
     status.replaceChildren(msg('', `${t('create.waiting')} ${order.tx}`));
     // An order older than an hour (found again on a later visit) is asked about once, not for minutes.
     const rounds = Date.now() - order.at > 3600 * 1000 ? 1 : 24;
@@ -586,6 +815,7 @@ function createPage() {
       if (c.status === 200) {
         pendingOrder.set(null);
         created = c.body;
+        steps.set(2, 'done'); steps.set(3, 'done');
         watching = false;
         ready();
         return showDone(created);
@@ -594,6 +824,7 @@ function createPage() {
       // waiting: the order is unknown here, or its payment does not match it.
       const dead = [403, 404, 409].includes(c.status);
       if (dead) {
+        steps.set(2, 'error');
         pendingOrder.set(null);
         watching = false;
         ready();
@@ -609,9 +840,11 @@ function createPage() {
     pay.disabled = true;
     status.replaceChildren();
     let o, tx;
+    let at = 0;
+    steps.reset();
     try {
       let def, umec;
-      try { def = JSON.parse(q.value); } catch (e) { throw new Error(`${t('create.bad_json')}: ${e.message}`); }
+      def = builder.def();
       try { umec = toUmec(reward.value); } catch { throw new Error(t('create.bad_reward')); }
       const nSlots = Number(slots.value), nDays = Number(days.value);
       if (!Number.isInteger(nSlots) || nSlots < 1 || nSlots > 10000) throw new Error(t('create.bad_slots'));
@@ -621,23 +854,32 @@ function createPage() {
       // The backend allows at most 90 days by its own clock; a few minutes less, so the longest
       // choice still passes when this device's clock runs a little fast.
       const open = Math.min(nDays * 86400, 90 * 86400 - 300);
+      steps.el.hidden = false;
+      steps.set(0, 'active');
       const order = await api('/api/orders', { method: 'POST', body: JSON.stringify({ source: 'web', task: def, slots: nSlots, reward_per_slot_umec: umec, deadline: Math.floor(Date.now() / 1000) + open }) });
       if (order.status !== 402) throw new Error(errText(order));
       o = order.body;
+      steps.set(0, 'done');
+      at = 1;
+      steps.set(1, 'active');
       tx = await execContract(o.payment.contract, o.payment.msg, o.payment.funds);
-    } catch (e) { status.replaceChildren(msg('bad', String(e.message || e))); ready(); return; }
+    } catch (e) {
+      if (!steps.el.hidden) steps.set(at, 'error');
+      status.replaceChildren(msg('bad', String(e.message || e)));
+      ready();
+      return;
+    }
     const order = { path: o.confirm.path, secret: o.secret, tx, at: Date.now() };
     pendingOrder.set(order);
     watch(order);
   } }, t('create.pay'));
   mount(
-    h('h1', {}, t('create.title')), h('p', {}, t('create.lead')),
-    h('div', { class: 'card' },
-      h('label', { for: 'c-def' }, t('create.questions')), q,
-      h('p', { class: 'muted' }, t('create.hint')),
+    h('h1', {}, t('create.title')), h('p', { class: 'lead' }, t('create.lead')),
+    h('section', { class: 'card' }, h('h2', {}, t('b.section.q')), builder.el),
+    h('section', { class: 'card' }, h('h2', {}, t('b.section.pay')),
       h('div', { class: 'grid' }, h('div', {}, h('label', { for: 'c-slots' }, t('create.slots')), slots), h('div', {}, h('label', { for: 'c-reward' }, t('create.reward')), reward), h('div', {}, h('label', { for: 'c-days' }, t('create.days')), days)),
-      h('label', { for: 'c-regions' }, t('create.regions')), regions, total),
-    connectBlock(async () => ready()), h('p'), pay, status,
+      h('label', { for: 'c-regions' }, t('create.regions')), regions, h('div', { class: 'total' }, total)),
+    h('section', { class: 'card paybox' }, connectBlock(async () => ready()), pay, steps.el, status),
   );
   const waiting = pendingOrder.get();
   if (typeof waiting?.path === 'string' && waiting.path.startsWith('/api/orders/') && waiting.secret) watch(waiting);
@@ -721,6 +963,7 @@ async function route() {
   const params = new URLSearchParams(query || '');
   document.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
   document.getElementById('lang').textContent = lang === 'zh' ? 'English' : '中文';
+  walletChanged();
   document.documentElement.lang = lang === 'zh' ? 'zh-Hant' : 'en';
   // Asked again on the next navigation if the server could not be reached this time.
   if (!info) {
@@ -755,6 +998,12 @@ document.getElementById('lang').addEventListener('click', () => {
   lang = lang === 'zh' ? 'en' : 'zh';
   try { localStorage.setItem('lang', lang); } catch {}
   route();
+});
+document.getElementById('wallet').addEventListener('click', async (ev) => {
+  if (wallet.address) return;
+  const b = ev.currentTarget;
+  b.disabled = true;
+  try { await connectWallet(); } catch (e) { alert(String(e.message || e)); } finally { b.disabled = false; }
 });
 window.addEventListener('hashchange', route);
 route();

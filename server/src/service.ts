@@ -165,6 +165,8 @@ export function service(d: Deps) {
         chainIdentity: c?.chain_identity === true,
         aiSummary: !!(cfg.aiSummary && d.summarizer),
         explorer: cfg.explorer,
+        // Public REST of the chain, for raw transaction links when there is no explorer.
+        rest: cfg.rest,
       };
     },
 

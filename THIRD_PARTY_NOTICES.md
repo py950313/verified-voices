@@ -5,7 +5,8 @@ It contains the following third-party material under its own license.
 
 ## Lucide icons
 
-Used in `web/app.js` (`ICONS`: the `id`, `globe` and `coins` outline shapes).
+The outline icons in `web/index.html` (globe, monitor, code, shield, award, check, chevron,
+search, rotate) follow Lucide shapes.
 Source: https://github.com/lucide-icons/lucide
 
 ```
@@ -28,3 +29,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 npm and Cargo dependencies are not vendored in this repository; each keeps
 its own license, listed in its package metadata.
+
+## Fonts (SIL Open Font License 1.1)
+
+`web/fonts/` holds subsets of these fonts, as served by Google Fonts, unmodified. Each license is
+next to the files:
+
+- Inter, Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter): `web/fonts/OFL-inter.txt`
+- Bricolage Grotesque, Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage): `web/fonts/OFL-bricolagegrotesque.txt`
+- JetBrains Mono, Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono): `web/fonts/OFL-jetbrainsmono.txt`

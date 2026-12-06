@@ -653,7 +653,7 @@ function createPage() {
   } }, t('create.pay'));
   mount(
     h('h1', {}, t('create.title')), h('p', { class: 'lead' }, t('create.lead')),
-    h('section', { class: 'card' }, h('h2', {}, t('b.section.q')), builder.el),
+    h('section', { class: 'card' }, h('h2', {}, t('b.section.q')), h('p', { class: 'muted small' }, t('create.langhint')), builder.el),
     h('section', { class: 'card' }, h('h2', {}, t('b.section.pay')),
       h('div', { class: 'grid' }, h('div', {}, h('label', { for: 'c-slots' }, t('create.slots')), slots), h('div', {}, h('label', { for: 'c-reward' }, t('create.reward')), reward), h('div', {}, h('label', { for: 'c-days' }, t('create.days')), days)),
       h('label', { for: 'c-regions' }, t('create.regions')), regions, h('div', { class: 'total' }, total)),

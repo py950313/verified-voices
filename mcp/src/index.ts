@@ -87,7 +87,7 @@ const question = z.union([
 
 server.registerTool('create_task', {
   title: 'Ask verified humans',
-  description: 'Open a survey answered only by ME ID verified people (one answer per ID) and pay the rewards from the agent wallet into escrow. Unused reward is refunded on close. Include at least one attention check.',
+  description: 'Open a survey answered only by ME ID verified people (one answer per ID) and pay the rewards from the agent wallet into escrow. Unused reward is refunded on close. Include at least one attention check. Respondents see the text exactly as written (nothing is translated): write it in the language your target respondents read; if they may not share your language or you are unsure, write every title, question and option in English plus that language (e.g. "Which step was hardest? / 哪一步最難？").',
   inputSchema: {
     title: z.string().max(120), description: z.string().max(2000).default(''), questions: z.array(question).min(1).max(30),
     slots: z.number().int().min(1).max(10000).describe('How many answers to buy'),

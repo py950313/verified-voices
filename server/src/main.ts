@@ -3,6 +3,7 @@ import path from 'node:path';
 import { assertSafe, loadConfig } from './config.ts';
 import { restChain } from './chain.ts';
 import { loadSecrets } from './crypto.ts';
+import { snapshot } from './backup.ts';
 import { Store } from './db.ts';
 import { createServer } from './http.ts';
 import { service } from './service.ts';
@@ -77,3 +78,25 @@ setInterval(() => {
     console.error('retention purge failed', e);
   }
 }, 6 * 3600 * 1000).unref();
+
+// Consistent database snapshots (see backup.ts). A failed snapshot is logged and retried at the
+// next interval; it never stops the server.
+if (cfg.backup.hours > 0) {
+  const dir = path.join(cfg.dataDir, 'backups');
+  let running = false;
+  const takeSnapshot = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const r = await snapshot(store.db, dir, cfg.network, cfg.backup.keep);
+      console.log(`backup: ${r.file} (${r.pages} pages${r.removed.length ? `, removed ${r.removed.length} old` : ''})`);
+      for (const err of r.errors) console.error(`backup: could not delete ${err}`);
+    } catch (e) {
+      console.error('backup failed', e);
+    } finally {
+      running = false;
+    }
+  };
+  void takeSnapshot();
+  setInterval(takeSnapshot, cfg.backup.hours * 3600 * 1000).unref();
+}

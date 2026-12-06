@@ -89,6 +89,11 @@ the holder of the secret can turn it into a results token.
   unless `--yes`; `--with-score` also deletes their credit history). It deletes their answers,
   country and address and the AI summaries of the tasks they answered (made again on request);
   the chain's public record that the address claimed the task stays.
+- The server snapshots its database into `<data dir>/backups` at startup and every 24 hours, keeping
+  the newest 7 (`BEACON_BACKUP_HOURS`, `BEACON_BACKUP_KEEP`; `0` hours turns it off). A snapshot
+  still holds answers that were erased or purged after it was taken, until it rotates out (7 days
+  with the defaults). Copy the backups and `secrets.json` (the proof signing key) off the host;
+  without that key the contract admin has to rotate `verifier_pubkey`.
 - Development identities (for testnet without real ME IDs) are refused at startup on mainnet.
 - AI summaries are off unless `BEACON_AI_SUMMARY=claude`. When on, only text from groups the
   creator can already see is sent, after removing e-mails, phone and ID numbers, addresses, links
@@ -143,11 +148,12 @@ quality. Results tokens are accepted only in the `x-task-token` header.
 ```
 cd mcp
 node scripts/deploy.ts --network testnet --key <key file> [--migrate]
-node scripts/deploy.ts --new-key ../deployer-mainnet.key.json          # fresh fee-only key
-node scripts/deploy.ts --network mainnet --key ../deployer-mainnet.key.json --admin <your ME Pass address>
+node scripts/deploy.ts --new-key <path outside the repo>/deployer-mainnet.key.json   # fresh fee-only key
+node scripts/deploy.ts --network mainnet --key <path outside the repo>/deployer-mainnet.key.json --admin <your ME Pass address>
 ```
 
-Mainnet without `--yes` is a dry run that prints the plan and sends nothing. The deployer only pays
+Keep key files outside the repository folder, so a stray `git add -f`, a zip of the folder or a
+synced backup cannot carry them along. Mainnet without `--yes` is a dry run that prints the plan and sends nothing. The deployer only pays
 fees (about 0.015 MEC to store and instantiate, measured on testnet); `--admin` controls
 configuration and migrations. The mainnet contract checks
 ME IDs on chain unless `--no-chain-identity` is given; right after deploying, the script asks the
@@ -168,7 +174,7 @@ contract by mistake; `--new-contract` deploys another one and keeps the old reco
   MCP server, including the contract reading a real testnet ME ID and refusing a valid proof from a
   wallet without one (`chain_identity` switched on for that check). The respondents were labelled
   development identities and the k floor was set to 1 for the run (`deployments/testnet-e2e.json`).
-- Tests: contract 11, backend 39, MCP 17.
+- Tests: contract 11, backend 48, MCP 17.
 - ME Pass extension flow (2026-12-06, task 12): create and pay, answer with a retry, claim, view
   results and close with refund, all signed in the real extension in a desktop browser (driven by
   an agent; the respondent was a labelled development identity on a local testnet backend).

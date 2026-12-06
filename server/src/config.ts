@@ -37,6 +37,8 @@ export type Config = {
   /** k-anonymity floor for any group shown on the results page. */
   minGroup: number;
   retentionDays: number;
+  /** Database snapshots into `<dataDir>/backups`: every `hours` hours (0 = off), newest `keep` kept. */
+  backup: { hours: number; keep: number };
   /** Explicitly labelled development identities. Refused on mainnet (see assertSafe). */
   devIdentities: Record<string, DevIdentity>;
   /** AI summary of free-text answers; null when off. */
@@ -99,6 +101,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     credit: { start: 100, lowQualityPenalty: 20, threshold: 60 },
     minGroup: int(env, 'BEACON_MIN_GROUP', 5, 1),
     retentionDays: int(env, 'BEACON_RETENTION_DAYS', 90, 1),
+    // setInterval delays above 2^31 ms (~596 h) fire at once, so the interval is capped at 24 days.
+    backup: { hours: int(env, 'BEACON_BACKUP_HOURS', 24, 0, 24 * 24), keep: int(env, 'BEACON_BACKUP_KEEP', 7, 1, 1000) },
     devIdentities: opt(env.BEACON_DEV_IDENTITIES) ? JSON.parse(env.BEACON_DEV_IDENTITIES!) : {},
     aiSummary: opt(env.BEACON_AI_SUMMARY) === 'claude' ? { model: opt(env.BEACON_AI_MODEL) ?? 'claude-opus-5-5' } : null,
     explorer: (opt(env.BEACON_EXPLORER) ?? (network === 'mainnet' ? 'https://explorer.mec.me' : '')).replace(/\/$/, ''),

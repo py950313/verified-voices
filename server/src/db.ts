@@ -23,6 +23,9 @@ export class Store {
     this.db = new DatabaseSync(file);
     this.db.exec(`
       PRAGMA journal_mode = WAL;
+      -- Deleted rows (erasure requests, retention) are overwritten with zeros instead of lingering in
+      -- free pages, where file copies and backups/ snapshots would carry them along.
+      PRAGMA secure_delete = ON;
       CREATE TABLE IF NOT EXISTS orders (
         order_id TEXT PRIMARY KEY, commit_hash TEXT NOT NULL UNIQUE, def TEXT NOT NULL, meta_hash TEXT NOT NULL,
         slots INTEGER NOT NULL, reward TEXT NOT NULL, deadline INTEGER NOT NULL, source TEXT NOT NULL,

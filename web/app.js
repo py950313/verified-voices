@@ -404,7 +404,7 @@ async function home() {
   );
 }
 
-// Outline icons (Lucide shapes), decorative: the heading next to each says the same thing.
+// Outline icons (Lucide shapes, ISC license, see THIRD_PARTY_NOTICES.md), decorative: the heading next to each says the same thing.
 const ICONS = {
   id: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 8h2M15 12h2M7 16h10"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',

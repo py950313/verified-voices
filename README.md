@@ -175,3 +175,8 @@ contract by mistake; `--new-contract` deploys another one and keeps the old reco
 - Public testnet site behind a Cloudflare tunnel (temporary URL; see the submission notes).
 - Not yet done: mainnet deployment (the public mainnet node is behind), a live AI summary run
   (needs an Anthropic API key), mobile (ME Pass Mini App).
+
+## License
+
+Apache License 2.0, see `LICENSE` and `NOTICE`. Icon shapes come from Lucide (ISC),
+see `THIRD_PARTY_NOTICES.md`.

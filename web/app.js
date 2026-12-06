@@ -315,11 +315,11 @@ function answerForm(task, address) {
   const consent = h('input', { type: 'checkbox', required: true });
   // Sent with the answer so the backend knows this respondent saw the AI line of the notice.
   const aiNotice = !!info?.aiSummary;
-  // The notice states the server's k-anonymity floor (BEACON_MIN_GROUP), 5 unless configured.
-  const notice = [...t('consent.body'), ...(aiNotice ? [t('consent.ai')] : [])].map((x) => x.replace('{n}', info?.minGroup ?? 5));
+  const notice = noticeLines(aiNotice);
   form.append(
     h('div', { class: 'consent card' }, h('strong', {}, t('consent.title')),
       h('ul', {}, notice.map((x) => h('li', {}, x))),
+      h('p', { class: 'small' }, h('a', { href: '#/privacy', target: '_blank', rel: 'noopener' }, t('consent.more'))),
       h('label', { class: 'opt' }, consent, t('consent.agree'))),
     h('button', { type: 'submit' }, t('submit')), status,
   );
@@ -732,6 +732,25 @@ GET ${base}/api/tasks/<id>/results  (header x-task-token: <token>)`),
   );
 }
 
+// Where respondents send access, correction and deletion requests (named in the consent notice).
+const CONTACT = 'pyblockchain.tw@gmail.com';
+// The consent notice lines with the server's k-anonymity floor (BEACON_MIN_GROUP, 5 unless configured)
+// and the contact address filled in.
+function noticeLines(withAi) {
+  return [...t('consent.body'), ...(withAi ? [t('consent.ai')] : [])].map((x) => x.replace('{n}', info?.minGroup ?? 5).replace('{contact}', CONTACT));
+}
+
+// The consent notice as its own page, so it can be read before or after answering.
+function privacyPage() {
+  const withAi = !!info?.aiSummary;
+  mount(
+    h('h1', {}, t('privacy.title')),
+    h('p', {}, t('privacy.lead')),
+    h('ul', {}, [...noticeLines(withAi), ...(withAi ? [] : [t('privacy.ai_off')]), t('privacy.creator')].map((x) => h('li', {}, x))),
+    h('p', {}, h('a', { href: `mailto:${CONTACT}` }, CONTACT)),
+  );
+}
+
 // ---- router ----
 async function route() {
   const seq = ++routeSeq;
@@ -756,6 +775,7 @@ async function route() {
     if ((m = path.match(/^\/results\/(\d+)$/))) return await resultsPage(m[1], params.get('token') || '');
     if (path === '/create') return createPage();
     if (path === '/agents') return agentsPage();
+    if (path === '/privacy') return privacyPage();
     if (path === '/evidence') return await evidencePage();
     if ((m = path.match(/^\/faq\/(\w+)$/))) return home(m[1]);
     return home(path === '/answer' ? 'answer' : null);

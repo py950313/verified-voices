@@ -188,7 +188,7 @@ function home(focus) {
   // record page, so the two always agree.
   const evidence = api('/api/evidence').then((r) => (r.status === 200 ? r.body : null));
   leaveHome?.();
-  leaveHome = mountHome(app, { lang, evidence, txUrl, focus });
+  leaveHome = mountHome(app, { lang, network: info?.network, evidence, txUrl, focus });
   const tag = document.getElementById('nettag');
   if (tag && info && info.network !== 'testnet') tag.hidden = true;
 }

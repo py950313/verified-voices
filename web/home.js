@@ -13,7 +13,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  * hash into a link. `focus` is 'answer', a FAQ id, or nothing. Returns a function that stops timers
  * and observers when the visitor leaves the page.
  */
-export function mountHome(app, { lang, evidence, txUrl, focus }) {
+export function mountHome(app, { lang, network, evidence, txUrl, focus }) {
   const root = document.getElementById('tpl-home').content.firstElementChild.cloneNode(true);
   app.replaceChildren(root);
   const $ = (id) => root.querySelector('#' + id);
@@ -21,6 +21,8 @@ export function mountHome(app, { lang, evidence, txUrl, focus }) {
   const cname = (a3) => { try { return new Intl.DisplayNames([lang], { type: 'region' }).of(A2[a3]) || a3; } catch { return a3; } };
   const cleanups = [];
 
+  // The contract strip names the network; the strings default to testnet.
+  if (network === 'mainnet') root.querySelectorAll('[data-i="s3"], [data-i="asof"]').forEach((el) => { el.dataset.i += '_main'; });
   applyStrings(root, lang);
   $('idsub').textContent = `${t.kycadv} · ${cname('IDN')}`;
   $('rows').innerHTML = DEMO.map(([c, w, n]) => `<div class="row"><span>${esc(cname(c))}</span><div class="t"><b data-w="${w}"></b></div><em>${n}</em></div>`).join('')

@@ -170,7 +170,7 @@ contract by mistake; `--new-contract` deploys another one and keeps the old reco
 
 - Mainnet contract (2026-12-07) `me1mf6ptkssddfmxvhdx0ech0k03ktp6kf9yk59renau2gvht3nq2gqpl5u9a`,
   code 6, `chain_identity` on, minimum KYC level 2; the contract reads a real mainnet ME ID
-  (`deployments/mainnet.json`). No tasks or claims on mainnet yet, and the public site still runs on testnet.
+  (`deployments/mainnet.json`). No tasks or claims on mainnet yet. The submitted public site runs on testnet; a mainnet site runs separately.
 - Testnet contract `me1y532kwl07tpqf2q8gjcfzyj3qnfp8qyax7cg4gsqpsp9pwad24tqfatnpk`, migrated
   in place from code 26 (0.1.0) to code 50 (0.2.0, on-chain ME ID check).
 - Testnet end-to-end (2026-12-05, task 8): 18/18 checks passed with real transactions through the
@@ -182,7 +182,7 @@ contract by mistake; `--new-contract` deploys another one and keeps the old reco
   results and close with refund, all signed in the real extension in a desktop browser (driven by
   an agent; the respondent was a labelled development identity on a local testnet backend).
 - Public testnet site behind a Cloudflare tunnel (temporary URL; see the submission notes).
-- Not yet done: a public mainnet site and a first real mainnet claim, a live AI summary run
+- Not yet done: a first real mainnet claim, a live AI summary run
   (needs an Anthropic API key), mobile (ME Pass Mini App).
 
 ## License

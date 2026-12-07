@@ -1,0 +1,28 @@
+{
+ "network": "mainnet",
+ "chain_id": "me-chain",
+ "code_id": 6,
+ "store_tx": "DCB0DBFC212B29ABDD64BF31F90FEB1DD3D828AEB873DE88C588523778AE2F7B",
+ "contract": "me1mf6ptkssddfmxvhdx0ech0k03ktp6kf9yk59renau2gvht3nq2gqpl5u9a",
+ "instantiate_tx": "766B22D272627832002D1B8B33D8FE23E2284415964080D6153D9677B397A9AC",
+ "admin": "me1qzezwx6kwplxaakpk9lg9jhjact8fsx2czxy3c",
+ "verifier_pubkey": "Aph4wWmQLUoX7VXT4k3b7nsYBgooDYT+lq+UdZS7EsRC",
+ "chain_identity": true,
+ "deployed_at": "2026-12-07T03:32:21.641Z",
+ "contract_config": {
+  "admin": "me1qzezwx6kwplxaakpk9lg9jhjact8fsx2czxy3c",
+  "verifier_pubkey": "Aph4wWmQLUoX7VXT4k3b7nsYBgooDYT+lq+UdZS7EsRC",
+  "paused": false,
+  "max_proof_ttl": 600,
+  "chain_identity": true,
+  "min_kyc_level": 2
+ },
+ "chain_identity_check": {
+  "address": "me1qzezwx6kwplxaakpk9lg9jhjact8fsx2czxy3c",
+  "result": {
+   "did": "2611062321975",
+   "status": "DID_STATUS_ACTIVE",
+   "kyc_level": 2
+  }
+ }
+}
